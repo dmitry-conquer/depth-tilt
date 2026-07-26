@@ -1,0 +1,1793 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light" />
+    <meta
+      name="description"
+      content="Interactive depth-tilt library demo with layered 3D depth and spring motion."
+    />
+    <title>depth-tilt demo</title>
+    <style>
+      :root {
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: #20242c;
+        background: #f7f8fa;
+        font-synthesis: none;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        min-width: 320px;
+        min-height: 100vh;
+        margin: 0;
+        background:
+          radial-gradient(circle at 13% 9%, rgba(102, 89, 215, 0.07), transparent 28%),
+          #f7f8fa;
+      }
+
+      button,
+      input,
+      select {
+        font: inherit;
+      }
+
+      .page {
+        width: min(1240px, calc(100% - 40px));
+        margin: 0 auto;
+        padding: 28px 380px 72px 0;
+      }
+
+      .header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding-bottom: 22px;
+        border-bottom: 1px solid #dfe3e8;
+      }
+
+      .library-name {
+        font: 720 15px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+        letter-spacing: -0.02em;
+      }
+
+      .header-details,
+      .package-meta {
+        display: flex;
+        align-items: center;
+      }
+
+      .meta-item {
+        display: grid;
+        gap: 3px;
+        padding: 0 12px;
+        border-left: 1px solid #dfe3e8;
+      }
+
+      .meta-item:first-child {
+        border-left: 0;
+      }
+
+      .meta-label {
+        color: #8a919d;
+        font: 700 8px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .meta-value {
+        color: #4e5663;
+        font: 650 10px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+        white-space: nowrap;
+      }
+
+      .repository-link {
+        display: inline-flex;
+        min-height: 30px;
+        align-items: center;
+        gap: 6px;
+        padding: 0 9px;
+        border: 1px solid #d8dde4;
+        border-radius: 6px;
+        color: #4e5663;
+        background: #fff;
+        font: 650 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+        text-decoration: none;
+      }
+
+      .repository-link:hover {
+        border-color: #9e97e7;
+        color: #5146c7;
+      }
+
+      .repository-link svg {
+        width: 15px;
+        height: 15px;
+        fill: currentColor;
+      }
+
+      .intro {
+        padding: 46px 0 38px;
+      }
+
+      .section-title {
+        margin: 0 0 14px;
+        color: #6b63c7;
+        font: 700 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+      }
+
+      .intro-copy {
+        max-width: 650px;
+        margin: 0;
+        color: #697180;
+        font-size: 17px;
+        line-height: 1.65;
+      }
+
+      .demo-section {
+        padding-top: 20px;
+      }
+
+      .stage {
+        display: grid;
+        grid-template-columns: minmax(0, 1.45fr) minmax(210px, 0.8fr);
+        gap: 16px;
+        align-items: stretch;
+      }
+
+      .side-stack {
+        display: grid;
+        gap: 16px;
+      }
+
+      .card-gallery {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+        margin-top: 16px;
+      }
+
+      [data-depth-tilt] {
+        user-select: none;
+      }
+
+      .feature-card {
+        min-height: 480px;
+        padding: 28px;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        border-radius: 24px;
+        color: #fff;
+        background:
+          radial-gradient(circle at 82% 8%, rgba(154, 140, 255, 0.46), transparent 30%),
+          linear-gradient(145deg, #171729 0%, #262354 56%, #5d52cf 140%);
+        box-shadow: 0 26px 70px rgba(34, 31, 75, 0.23);
+      }
+
+      .feature-grid {
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        opacity: 0.2;
+        background-image:
+          linear-gradient(rgba(255, 255, 255, 0.15) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(255, 255, 255, 0.15) 1px, transparent 1px);
+        background-size: 34px 34px;
+        mask-image: linear-gradient(to bottom, black, transparent 76%);
+      }
+
+      .feature-top,
+      .feature-copy,
+      .feature-footer {
+        position: relative;
+        z-index: 3;
+      }
+
+      .feature-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .feature-kicker,
+      .feature-index {
+        font: 650 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .feature-kicker {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        color: #d8d5ff;
+      }
+
+      .feature-kicker::before {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #b4abff;
+        box-shadow: 0 0 18px #b4abff;
+        content: "";
+      }
+
+      .feature-index {
+        color: rgba(255, 255, 255, 0.5);
+      }
+
+      .feature-copy {
+        max-width: 330px;
+        margin-top: 216px;
+      }
+
+      .feature-copy h2 {
+        margin: 0;
+        font-size: clamp(34px, 4vw, 52px);
+        font-weight: 610;
+        letter-spacing: -0.055em;
+        line-height: 0.95;
+      }
+
+      .feature-copy p {
+        max-width: 290px;
+        margin: 16px 0 0;
+        color: rgba(255, 255, 255, 0.65);
+        font-size: 12px;
+        line-height: 1.6;
+      }
+
+      .feature-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-top: 27px;
+      }
+
+      .feature-action {
+        display: inline-flex;
+        min-height: 38px;
+        align-items: center;
+        gap: 18px;
+        padding: 0 13px;
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        border-radius: 8px;
+        color: #fff;
+        background: rgba(255, 255, 255, 0.1);
+        font-size: 11px;
+        font-weight: 650;
+        backdrop-filter: blur(8px);
+      }
+
+      .feature-action span {
+        color: #bdb7ff;
+        font-size: 16px;
+      }
+
+      .depth-label {
+        color: rgba(255, 255, 255, 0.44);
+        font: 600 9px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+
+      .orbital {
+        position: absolute;
+        z-index: 2;
+        top: 52px;
+        right: 40px;
+        width: 220px;
+        height: 220px;
+      }
+
+      .orbital-ring,
+      .orbital-core,
+      .orbital-dot {
+        position: absolute;
+        border-radius: 50%;
+      }
+
+      .orbital-ring {
+        inset: 5px;
+        border: 1px solid rgba(209, 204, 255, 0.38);
+        box-shadow:
+          inset 0 0 40px rgba(131, 116, 255, 0.12),
+          0 0 50px rgba(122, 107, 255, 0.12);
+      }
+
+      .orbital-ring::before,
+      .orbital-ring::after {
+        position: absolute;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 50%;
+        content: "";
+      }
+
+      .orbital-ring::before {
+        inset: 24px;
+      }
+
+      .orbital-ring::after {
+        inset: 54px;
+      }
+
+      .orbital-core {
+        inset: 74px;
+        background: linear-gradient(145deg, #d8d3ff, #7e71f0 50%, #342d77);
+        box-shadow:
+          0 0 34px rgba(172, 160, 255, 0.55),
+          inset -8px -12px 20px rgba(22, 18, 67, 0.5);
+      }
+
+      .orbital-dot {
+        top: 27px;
+        right: 37px;
+        width: 13px;
+        height: 13px;
+        background: #d9d5ff;
+        box-shadow: 0 0 17px #b8afff;
+      }
+
+      .mini-card {
+        min-height: 232px;
+        padding: 21px;
+        border: 1px solid #dfe3e8;
+        border-radius: 18px;
+        background: #fff;
+        box-shadow: 0 16px 40px rgba(35, 40, 52, 0.08);
+      }
+
+      .mini-card.dark {
+        color: #fff;
+        border-color: #292d37;
+        background: #242832;
+      }
+
+      .mini-top {
+        position: relative;
+        z-index: 3;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        color: #8a919d;
+        font: 650 9px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+        letter-spacing: 0.07em;
+        text-transform: uppercase;
+      }
+
+      .dark .mini-top {
+        color: #858c98;
+      }
+
+      .metric {
+        position: relative;
+        z-index: 2;
+        margin-top: 40px;
+      }
+
+      .metric strong {
+        display: block;
+        color: #272b35;
+        font-size: 44px;
+        font-weight: 590;
+        letter-spacing: -0.06em;
+        line-height: 1;
+      }
+
+      .dark .metric strong {
+        color: #fff;
+      }
+
+      .metric p {
+        margin: 8px 0 0;
+        color: #8a919d;
+        font-size: 11px;
+      }
+
+      .chart {
+        position: absolute;
+        z-index: 1;
+        right: 20px;
+        bottom: 18px;
+        left: 20px;
+        height: 54px;
+      }
+
+      .chart svg {
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+      }
+
+      .layer-card {
+        background:
+          radial-gradient(circle at 84% 20%, rgba(102, 89, 215, 0.08), transparent 33%),
+          #fff;
+      }
+
+      .layer-stack {
+        position: absolute;
+        top: 61px;
+        right: 28px;
+        width: 86px;
+        height: 86px;
+      }
+
+      .layer-plane {
+        position: absolute;
+        width: 72px;
+        height: 48px;
+        border: 1px solid rgba(100, 89, 215, 0.28);
+        border-radius: 8px;
+        background: rgba(100, 89, 215, 0.09);
+      }
+
+      .layer-plane:nth-child(1) {
+        top: 32px;
+        left: 0;
+      }
+
+      .layer-plane:nth-child(2) {
+        top: 18px;
+        left: 8px;
+        background: rgba(100, 89, 215, 0.15);
+      }
+
+      .layer-plane:nth-child(3) {
+        top: 4px;
+        left: 16px;
+        background: rgba(100, 89, 215, 0.22);
+      }
+
+      .layer-copy {
+        position: absolute;
+        z-index: 3;
+        right: 20px;
+        bottom: 19px;
+        left: 20px;
+      }
+
+      .layer-copy h3 {
+        margin: 0;
+        color: #292d37;
+        font-size: 16px;
+        letter-spacing: -0.03em;
+      }
+
+      .layer-copy p {
+        margin: 6px 0 0;
+        color: #858d9a;
+        font-size: 10px;
+        line-height: 1.5;
+      }
+
+      .gallery-card {
+        min-height: 300px;
+        border: 1px solid #dfe3e8;
+        border-radius: 20px;
+        box-shadow: 0 18px 48px rgba(35, 40, 52, 0.1);
+      }
+
+      .voyage-card {
+        color: #fff;
+        border-color: rgba(255, 255, 255, 0.22);
+        background:
+          linear-gradient(to top, rgba(12, 22, 38, 0.92), rgba(12, 22, 38, 0.04) 67%),
+          radial-gradient(circle at 72% 24%, #f4d19c 0 8%, transparent 9%),
+          linear-gradient(154deg, #9fc5ca 0 37%, #668d91 38% 48%, #2f555c 49% 60%, #18343e 61%);
+      }
+
+      .voyage-noise {
+        position: absolute;
+        inset: 0;
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        border-radius: inherit;
+        background:
+          linear-gradient(115deg, transparent 48%, rgba(255, 255, 255, 0.11) 49%, transparent 50%),
+          repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 4px);
+      }
+
+      .edge-tag {
+        position: absolute;
+        z-index: 3;
+        top: 17px;
+        left: 17px;
+        display: inline-flex;
+        min-height: 28px;
+        align-items: center;
+        padding: 0 9px;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        border-radius: 999px;
+        color: rgba(255, 255, 255, 0.82);
+        background: rgba(9, 20, 31, 0.24);
+        font: 650 9px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+        letter-spacing: 0.07em;
+        text-transform: uppercase;
+        backdrop-filter: blur(8px);
+      }
+
+      .coordinates {
+        position: absolute;
+        z-index: 3;
+        top: 20px;
+        right: 17px;
+        color: rgba(255, 255, 255, 0.7);
+        font: 600 9px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+
+      .voyage-copy {
+        position: absolute;
+        z-index: 3;
+        right: 74px;
+        bottom: 17px;
+        left: 17px;
+      }
+
+      .voyage-copy h3 {
+        margin: 0;
+        font-size: 30px;
+        font-weight: 590;
+        letter-spacing: -0.05em;
+      }
+
+      .voyage-copy p {
+        margin: 6px 0 0;
+        color: rgba(255, 255, 255, 0.6);
+        font-size: 10px;
+      }
+
+      .edge-action {
+        position: absolute;
+        z-index: 4;
+        right: 16px;
+        bottom: 16px;
+        display: grid;
+        width: 42px;
+        height: 42px;
+        place-items: center;
+        border: 1px solid rgba(255, 255, 255, 0.28);
+        border-radius: 50%;
+        color: #172734;
+        background: rgba(255, 255, 255, 0.88);
+        font-size: 17px;
+      }
+
+      .studio-card {
+        color: #20242c;
+        background:
+          radial-gradient(circle at 68% 43%, rgba(255, 158, 132, 0.38), transparent 24%),
+          linear-gradient(140deg, #fff7f1, #f4e8df);
+      }
+
+      .studio-frame {
+        position: absolute;
+        top: 46px;
+        right: 42px;
+        bottom: 45px;
+        left: 42px;
+        border: 1px solid rgba(101, 65, 51, 0.16);
+        border-radius: 50%;
+      }
+
+      .studio-object {
+        position: absolute;
+        top: 65px;
+        left: 50%;
+        width: 112px;
+        height: 152px;
+        margin-left: -56px;
+        border: 1px solid rgba(75, 48, 40, 0.18);
+        border-radius: 54px 54px 30px 30px;
+        background:
+          radial-gradient(circle at 38% 27%, rgba(255, 255, 255, 0.92), transparent 17%),
+          linear-gradient(145deg, #f7b39f, #be6759 58%, #743e3c);
+        box-shadow:
+          0 25px 35px rgba(105, 57, 49, 0.22),
+          inset -14px -18px 28px rgba(79, 34, 32, 0.18);
+      }
+
+      .studio-object::before {
+        position: absolute;
+        top: 42px;
+        right: 30px;
+        left: 30px;
+        height: 1px;
+        background: rgba(255, 255, 255, 0.48);
+        content: "";
+      }
+
+      .studio-number,
+      .studio-label,
+      .studio-price {
+        position: absolute;
+        z-index: 3;
+        margin: 0;
+      }
+
+      .studio-number {
+        top: 17px;
+        right: 17px;
+        color: rgba(75, 48, 40, 0.52);
+        font: 650 9px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+
+      .studio-label {
+        bottom: 17px;
+        left: 17px;
+      }
+
+      .studio-label strong {
+        display: block;
+        font-size: 16px;
+        letter-spacing: -0.035em;
+      }
+
+      .studio-label span {
+        display: block;
+        margin-top: 5px;
+        color: #9b776b;
+        font-size: 9px;
+      }
+
+      .studio-price {
+        right: 17px;
+        bottom: 17px;
+        color: #744b43;
+        font: 700 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+
+      .signal-card {
+        grid-column: 1 / -1;
+        min-height: 260px;
+        color: #eaf3f1;
+        border-color: #273d3a;
+        background:
+          radial-gradient(circle at 70% 45%, rgba(113, 236, 199, 0.16), transparent 25%),
+          #142421;
+      }
+
+      .signal-grid {
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        opacity: 0.3;
+        background-image:
+          linear-gradient(rgba(145, 212, 193, 0.12) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(145, 212, 193, 0.12) 1px, transparent 1px);
+        background-size: 26px 26px;
+      }
+
+      .signal-mark {
+        position: absolute;
+        top: 17px;
+        left: 17px;
+        width: 37px;
+        height: 37px;
+        border: 1px solid rgba(143, 228, 202, 0.35);
+        border-radius: 10px;
+      }
+
+      .signal-mark::before,
+      .signal-mark::after {
+        position: absolute;
+        background: #83e0c4;
+        content: "";
+      }
+
+      .signal-mark::before {
+        top: 17px;
+        right: 8px;
+        left: 8px;
+        height: 1px;
+      }
+
+      .signal-mark::after {
+        top: 8px;
+        bottom: 8px;
+        left: 17px;
+        width: 1px;
+      }
+
+      .signal-status {
+        position: absolute;
+        top: 20px;
+        right: 17px;
+        color: #83e0c4;
+        font: 650 9px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .signal-copy {
+        position: absolute;
+        bottom: 17px;
+        left: 17px;
+        max-width: 270px;
+      }
+
+      .signal-copy h3 {
+        margin: 0;
+        font-size: 31px;
+        font-weight: 570;
+        letter-spacing: -0.05em;
+      }
+
+      .signal-copy p {
+        margin: 7px 0 0;
+        color: rgba(226, 242, 237, 0.5);
+        font-size: 10px;
+      }
+
+      .signal-orbit {
+        position: absolute;
+        top: 50%;
+        right: 70px;
+        width: 140px;
+        height: 140px;
+        margin-top: -70px;
+        border: 1px solid rgba(119, 223, 192, 0.28);
+        border-radius: 50%;
+      }
+
+      .signal-orbit::before,
+      .signal-orbit::after {
+        position: absolute;
+        border-radius: 50%;
+        content: "";
+      }
+
+      .signal-orbit::before {
+        inset: 28px;
+        border: 1px solid rgba(119, 223, 192, 0.4);
+      }
+
+      .signal-orbit::after {
+        top: 11px;
+        right: 25px;
+        width: 11px;
+        height: 11px;
+        background: #83e0c4;
+        box-shadow: 0 0 18px rgba(131, 224, 196, 0.8);
+      }
+
+      .signal-data {
+        position: absolute;
+        right: 17px;
+        bottom: 17px;
+        display: grid;
+        gap: 4px;
+        color: rgba(225, 242, 237, 0.55);
+        font: 600 8px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+        text-align: right;
+      }
+
+      .bank-card {
+        grid-column: 1 / -1;
+        width: min(620px, 100%);
+        min-height: 0;
+        aspect-ratio: 1.586;
+        justify-self: center;
+        border: 1px solid rgba(164, 181, 231, 0.24);
+        border-radius: 28px;
+        color: #f7f8ff;
+        background: #0b1022;
+        box-shadow:
+          0 36px 80px rgba(13, 20, 48, 0.3),
+          inset 0 1px rgba(255, 255, 255, 0.12);
+      }
+
+      .bank-surface {
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        background:
+          radial-gradient(circle at 84% 18%, rgba(125, 145, 255, 0.48), transparent 29%),
+          radial-gradient(circle at 20% 84%, rgba(57, 205, 187, 0.2), transparent 34%),
+          linear-gradient(135deg, #111932 0%, #151f46 52%, #263170 100%);
+      }
+
+      .bank-contours {
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        opacity: 0.34;
+        background:
+          repeating-radial-gradient(
+            ellipse at 95% 110%,
+            transparent 0 22px,
+            rgba(193, 203, 255, 0.22) 23px,
+            transparent 24px 37px
+          );
+        mask-image: linear-gradient(125deg, transparent 15%, black 92%);
+      }
+
+      .bank-header,
+      .bank-chip-row,
+      .bank-number,
+      .bank-footer {
+        position: absolute;
+        z-index: 3;
+        right: 32px;
+        left: 32px;
+      }
+
+      .bank-header {
+        top: 29px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .bank-brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        font: 720 12px/1 ui-sans-serif, system-ui, sans-serif;
+        letter-spacing: 0.16em;
+      }
+
+      .bank-brand-mark {
+        position: relative;
+        width: 18px;
+        height: 18px;
+        border: 1px solid rgba(255, 255, 255, 0.72);
+        border-radius: 50%;
+      }
+
+      .bank-brand-mark::before,
+      .bank-brand-mark::after {
+        position: absolute;
+        inset: 4px;
+        border: 1px solid rgba(255, 255, 255, 0.62);
+        border-radius: 50%;
+        content: "";
+      }
+
+      .bank-brand-mark::after {
+        inset: 7px;
+        background: #fff;
+      }
+
+      .bank-tier {
+        color: rgba(236, 239, 255, 0.62);
+        font: 650 9px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+
+      .bank-chip-row {
+        top: 104px;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+
+      .bank-chip {
+        position: relative;
+        width: 52px;
+        height: 40px;
+        overflow: hidden;
+        border: 1px solid rgba(107, 75, 25, 0.42);
+        border-radius: 8px;
+        background:
+          linear-gradient(90deg, transparent 32%, rgba(107, 75, 25, 0.28) 33% 35%, transparent 36% 65%, rgba(107, 75, 25, 0.28) 66% 68%, transparent 69%),
+          linear-gradient(transparent 47%, rgba(107, 75, 25, 0.28) 48% 52%, transparent 53%),
+          linear-gradient(135deg, #f2d995, #b99142);
+        box-shadow: inset 0 1px rgba(255, 255, 255, 0.52);
+      }
+
+      .bank-chip::before,
+      .bank-chip::after {
+        position: absolute;
+        top: 9px;
+        bottom: 9px;
+        width: 14px;
+        border: 1px solid rgba(107, 75, 25, 0.4);
+        border-radius: 50%;
+        content: "";
+      }
+
+      .bank-chip::before {
+        left: -8px;
+      }
+
+      .bank-chip::after {
+        right: -8px;
+      }
+
+      .contactless {
+        width: 25px;
+        height: 25px;
+        color: rgba(245, 247, 255, 0.74);
+      }
+
+      .contactless path {
+        fill: none;
+        stroke: currentColor;
+        stroke-linecap: round;
+        stroke-width: 1.5;
+      }
+
+      .bank-number {
+        bottom: 92px;
+        color: rgba(249, 250, 255, 0.96);
+        font: 520 clamp(18px, 3vw, 24px)/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+        letter-spacing: 0.12em;
+        text-shadow: 0 1px 1px rgba(0, 0, 0, 0.25);
+      }
+
+      .bank-footer {
+        bottom: 29px;
+        display: flex;
+        align-items: end;
+        justify-content: space-between;
+      }
+
+      .bank-holder {
+        display: flex;
+        gap: 34px;
+      }
+
+      .bank-field {
+        display: grid;
+        gap: 6px;
+      }
+
+      .bank-field small {
+        color: rgba(226, 231, 255, 0.48);
+        font: 650 7px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+        letter-spacing: 0.11em;
+        text-transform: uppercase;
+      }
+
+      .bank-field strong {
+        color: rgba(249, 250, 255, 0.9);
+        font: 650 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+        letter-spacing: 0.08em;
+      }
+
+      .network-mark {
+        position: relative;
+        width: 58px;
+        height: 32px;
+      }
+
+      .network-mark span {
+        position: absolute;
+        top: 0;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.76);
+      }
+
+      .network-mark span:first-child {
+        left: 0;
+      }
+
+      .network-mark span:last-child {
+        right: 0;
+        background: rgba(151, 166, 255, 0.75);
+      }
+
+      .identity-card,
+      .reserve-card {
+        min-height: 330px;
+        border-radius: 22px;
+      }
+
+      .identity-card {
+        border: 1px solid #ddd9d0;
+        color: #272923;
+        background:
+          radial-gradient(circle at 78% 26%, rgba(188, 180, 133, 0.18), transparent 25%),
+          #f3f0e8;
+        box-shadow: 0 22px 58px rgba(54, 51, 40, 0.13);
+      }
+
+      .identity-index {
+        position: absolute;
+        top: 27px;
+        left: 28px;
+        color: #9a9688;
+        font: 650 9px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+      }
+
+      .identity-portrait {
+        position: absolute;
+        top: 55px;
+        right: 50%;
+        width: 122px;
+        height: 122px;
+        margin-right: -61px;
+        border: 1px solid rgba(83, 86, 72, 0.18);
+        border-radius: 50%;
+        background:
+          radial-gradient(circle at 50% 37%, #d5aa83 0 18%, transparent 19%),
+          radial-gradient(ellipse at 50% 82%, #4c5c52 0 33%, transparent 34%),
+          linear-gradient(145deg, #c9d0bc, #7d9186);
+        box-shadow: 0 22px 34px rgba(55, 65, 56, 0.18);
+      }
+
+      .identity-ring {
+        position: absolute;
+        top: 43px;
+        right: 50%;
+        width: 146px;
+        height: 146px;
+        margin-right: -73px;
+        border: 1px solid rgba(83, 86, 72, 0.18);
+        border-radius: 50%;
+      }
+
+      .identity-copy {
+        position: absolute;
+        right: 72px;
+        bottom: 26px;
+        left: 28px;
+      }
+
+      .identity-copy h3 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 640;
+        letter-spacing: -0.04em;
+      }
+
+      .identity-copy p {
+        margin: 6px 0 0;
+        color: #77766c;
+        font-size: 10px;
+      }
+
+      .identity-code {
+        position: absolute;
+        right: 28px;
+        bottom: 27px;
+        display: grid;
+        grid-template-columns: repeat(5, 3px);
+        gap: 2px;
+        width: 23px;
+      }
+
+      .identity-code i {
+        width: 3px;
+        height: 3px;
+        background: #3d4039;
+      }
+
+      .identity-code i:nth-child(3n) {
+        opacity: 0.2;
+      }
+
+      .reserve-card {
+        border: 1px solid rgba(167, 208, 194, 0.22);
+        color: #eef8f4;
+        background:
+          radial-gradient(circle at 50% 46%, rgba(98, 203, 172, 0.18), transparent 30%),
+          linear-gradient(145deg, #152c28, #0d1f1c);
+        box-shadow: 0 22px 58px rgba(12, 38, 32, 0.2);
+      }
+
+      .reserve-top,
+      .reserve-bottom {
+        position: absolute;
+        z-index: 3;
+        right: 28px;
+        left: 28px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .reserve-top {
+        top: 27px;
+        color: rgba(225, 243, 237, 0.64);
+        font: 650 9px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+      }
+
+      .reserve-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #7de0c0;
+        box-shadow: 0 0 16px rgba(125, 224, 192, 0.8);
+      }
+
+      .reserve-gem {
+        position: absolute;
+        top: 82px;
+        right: 50%;
+        width: 112px;
+        height: 112px;
+        margin-right: -56px;
+        border: 1px solid rgba(178, 234, 216, 0.34);
+        background:
+          linear-gradient(45deg, transparent 48%, rgba(211, 255, 241, 0.35) 49% 51%, transparent 52%),
+          linear-gradient(-45deg, transparent 48%, rgba(211, 255, 241, 0.25) 49% 51%, transparent 52%),
+          linear-gradient(145deg, rgba(149, 232, 206, 0.5), rgba(36, 93, 77, 0.12));
+        box-shadow:
+          0 24px 40px rgba(0, 0, 0, 0.24),
+          inset 0 0 34px rgba(162, 242, 216, 0.16);
+        rotate: 45deg;
+      }
+
+      .reserve-bottom {
+        bottom: 26px;
+        align-items: end;
+      }
+
+      .reserve-copy h3 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 590;
+        letter-spacing: -0.04em;
+      }
+
+      .reserve-copy p {
+        margin: 6px 0 0;
+        color: rgba(220, 239, 233, 0.5);
+        font-size: 10px;
+      }
+
+      .reserve-value {
+        color: #98e7ce;
+        font: 650 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+
+      .variables {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 1px;
+        margin-top: 16px;
+        overflow: hidden;
+        border: 1px solid #dfe3e8;
+        border-radius: 12px;
+        background: #dfe3e8;
+      }
+
+      .variable {
+        min-width: 0;
+        padding: 13px 14px;
+        background: #fff;
+      }
+
+      .variable code {
+        display: block;
+        overflow: hidden;
+        color: #858d9a;
+        font: 600 8px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .variable output {
+        display: block;
+        margin-top: 7px;
+        color: #3d4350;
+        font: 700 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+
+      .usage {
+        margin-top: 42px;
+      }
+
+      .code-card {
+        overflow-x: auto;
+        padding: 19px 20px;
+        border: 1px solid #dfe3e8;
+        border-radius: 12px;
+        color: #d7d9df;
+        background: #252932;
+        font: 12px/1.75 ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+
+      .code-card pre {
+        margin: 0;
+      }
+
+      .code-tag { color: #8ca8ff; }
+      .code-attr { color: #c6a6ff; }
+      .code-value { color: #a9d8a2; }
+
+      .configuration {
+        position: fixed;
+        z-index: 20;
+        top: 20px;
+        right: max(20px, calc((100vw - 1240px) / 2));
+        width: 320px;
+        max-height: calc(100vh - 40px);
+        overflow-y: auto;
+        border: 1px solid #d9dee5;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.96);
+        box-shadow: 0 12px 32px rgba(30, 39, 55, 0.1);
+        backdrop-filter: blur(12px);
+      }
+
+      .configuration-header {
+        position: sticky;
+        z-index: 1;
+        top: 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 14px 16px;
+        border-bottom: 1px solid #e4e7ec;
+        background: rgba(255, 255, 255, 0.96);
+      }
+
+      .configuration-header h2 {
+        margin: 0;
+        font-size: 13px;
+      }
+
+      .reset {
+        min-height: 28px;
+        padding: 0 9px;
+        border: 1px solid #d7dce3;
+        border-radius: 6px;
+        color: #596170;
+        background: #fff;
+        font-size: 11px;
+        cursor: pointer;
+      }
+
+      .reset:hover {
+        border-color: #9e97e7;
+        color: #5146c7;
+      }
+
+      .control-group {
+        min-width: 0;
+        margin: 0;
+        padding: 14px 16px 16px;
+        border: 0;
+        border-top: 1px solid #eceef2;
+      }
+
+      .control-group:first-child {
+        border-top: 0;
+      }
+
+      .control-group legend {
+        width: 100%;
+        margin-bottom: 13px;
+        padding: 0;
+        color: #818895;
+        font: 700 9px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .control {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 7px 10px;
+        align-items: center;
+        margin-top: 12px;
+      }
+
+      .control:first-of-type {
+        margin-top: 0;
+      }
+
+      .control label {
+        color: #555d6a;
+        font-size: 11px;
+        font-weight: 600;
+      }
+
+      .control output {
+        color: #7c8491;
+        font: 650 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+
+      .control input[type="range"] {
+        grid-column: 1 / -1;
+        width: 100%;
+        height: 4px;
+        margin: 0;
+        accent-color: #6459d7;
+      }
+
+      .control select {
+        grid-column: 1 / -1;
+        min-height: 32px;
+        padding: 0 9px;
+        border: 1px solid #d9dee5;
+        border-radius: 6px;
+        color: #4f5764;
+        background: #fff;
+        font-size: 11px;
+      }
+
+      .check-control {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-top: 12px;
+      }
+
+      .check-control:first-of-type {
+        margin-top: 0;
+      }
+
+      .check-control label {
+        color: #555d6a;
+        font-size: 11px;
+        font-weight: 600;
+      }
+
+      .check-control input {
+        width: 15px;
+        height: 15px;
+        margin: 0;
+        accent-color: #6459d7;
+      }
+
+      input:disabled {
+        cursor: not-allowed;
+        opacity: 0.4;
+      }
+
+      @media (max-width: 980px) {
+        .page {
+          padding-right: 0;
+          padding-bottom: 420px;
+        }
+
+        .configuration {
+          top: auto;
+          right: 20px;
+          bottom: 20px;
+          left: 20px;
+          width: auto;
+          max-height: 360px;
+        }
+      }
+
+      @media (max-width: 700px) {
+        .page {
+          width: min(100% - 24px, 1240px);
+          padding-top: 18px;
+        }
+
+        .header-details {
+          display: none;
+        }
+
+        .intro {
+          padding-top: 38px;
+        }
+
+        .stage {
+          grid-template-columns: 1fr;
+        }
+
+        .card-gallery {
+          grid-template-columns: 1fr;
+        }
+
+        .feature-card {
+          min-height: 460px;
+          padding: 22px;
+        }
+
+        .orbital {
+          top: 70px;
+          right: 50%;
+          width: 190px;
+          height: 190px;
+          margin-right: -95px;
+        }
+
+        .feature-copy {
+          margin-top: 245px;
+        }
+
+        .bank-card {
+          aspect-ratio: 1.48;
+          border-radius: 22px;
+        }
+
+        .bank-header,
+        .bank-chip-row,
+        .bank-number,
+        .bank-footer {
+          right: 22px;
+          left: 22px;
+        }
+
+        .bank-header {
+          top: 21px;
+        }
+
+        .bank-chip-row {
+          top: 78px;
+        }
+
+        .bank-number {
+          bottom: 73px;
+          font-size: clamp(14px, 4.2vw, 19px);
+          letter-spacing: 0.08em;
+        }
+
+        .bank-footer {
+          bottom: 21px;
+        }
+
+        .bank-holder {
+          gap: 18px;
+        }
+
+        .bank-field strong {
+          font-size: 8px;
+        }
+
+        .identity-card,
+        .reserve-card {
+          min-height: 320px;
+        }
+
+        .variables {
+          grid-template-columns: repeat(2, 1fr);
+        }
+
+        .configuration {
+          right: 12px;
+          bottom: 12px;
+          left: 12px;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          scroll-behavior: auto !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <header class="header">
+        <div class="library-name">depth-tilt</div>
+        <div class="header-details">
+          <div class="package-meta" aria-label="Package metadata">
+            <div class="meta-item">
+              <span class="meta-label">ESM</span>
+              <span class="meta-value">15.3 kB</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">Gzip</span>
+              <span class="meta-value">4.3 kB</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">Dependencies</span>
+              <span class="meta-value">None</span>
+            </div>
+          </div>
+          <a
+            class="repository-link"
+            href="https://github.com/dmitry-conquer/depth-tilt"
+            target="_blank"
+            rel="noreferrer"
+            aria-label="Documentation on GitHub"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 .7a11.5 11.5 0 0 0-3.64 22.4c.58.1.79-.25.79-.56v-2.22c-3.22.7-3.9-1.37-3.9-1.37-.52-1.34-1.28-1.7-1.28-1.7-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.57-.29-5.27-1.29-5.27-5.68 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.47.11-3.05 0 0 .96-.31 3.16 1.18a10.9 10.9 0 0 1 5.75 0c2.2-1.49 3.16-1.18 3.16-1.18.62 1.58.23 2.76.11 3.05.74.81 1.18 1.83 1.18 3.09 0 4.4-2.71 5.38-5.29 5.67.42.36.79 1.07.79 2.16v3.2c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .7Z"/>
+            </svg>
+            Docs
+          </a>
+        </div>
+      </header>
+
+      <section class="intro">
+        <p class="intro-copy">
+          Pointer-driven perspective for the whole card, independent Z-depth for every
+          child, and a spring that settles naturally. Move across the surfaces below.
+        </p>
+      </section>
+
+      <section class="demo-section" aria-labelledby="playground-title">
+        <h2 class="section-title" id="playground-title">Interactive playground</h2>
+        <div class="stage">
+          <article
+            class="feature-card"
+            data-depth-tilt
+            data-depth-tilt-glare
+            data-variable-source
+          >
+            <div class="feature-grid" data-depth="-28"></div>
+            <div class="feature-top" data-depth="24">
+              <span class="feature-kicker">Spatial interface</span>
+              <span class="feature-index">01 / 03</span>
+            </div>
+            <div class="orbital" data-depth="48" aria-hidden="true">
+              <div class="orbital-ring">
+                <div class="orbital-core"></div>
+                <div class="orbital-dot"></div>
+              </div>
+            </div>
+            <div class="feature-copy" data-depth="36">
+              <h2>Beyond the surface.</h2>
+              <p>
+                Each element occupies its own plane while the entire composition follows
+                one physical spring.
+              </p>
+            </div>
+            <div class="feature-footer" data-depth="55">
+              <span class="feature-action">Explore depth <span>↗</span></span>
+              <span class="depth-label">data-depth="55"</span>
+            </div>
+          </article>
+
+          <div class="side-stack">
+            <article class="mini-card dark" data-depth-tilt>
+              <div class="mini-top" data-depth="18">
+                <span>Quarterly signal</span>
+                <span>Q3</span>
+              </div>
+              <div class="metric" data-depth="32">
+                <strong>84.6</strong>
+                <p>Momentum index · +12.4%</p>
+              </div>
+              <div class="chart" data-depth="-14" aria-hidden="true">
+                <svg viewBox="0 0 240 54" preserveAspectRatio="none">
+                  <defs>
+                    <linearGradient id="chart-fill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0" stop-color="#8d83f0" stop-opacity=".45"/>
+                      <stop offset="1" stop-color="#8d83f0" stop-opacity="0"/>
+                    </linearGradient>
+                  </defs>
+                  <path d="M0 46 C24 42 29 28 53 33 S86 50 108 27 S142 35 164 20 S202 20 240 3 V54 H0Z" fill="url(#chart-fill)"/>
+                  <path d="M0 46 C24 42 29 28 53 33 S86 50 108 27 S142 35 164 20 S202 20 240 3" fill="none" stroke="#9a90f5" stroke-width="2"/>
+                </svg>
+              </div>
+            </article>
+
+            <article class="mini-card layer-card" data-depth-tilt data-depth-tilt-glare>
+              <div class="mini-top" data-depth="16">
+                <span>Layer model</span>
+                <span>Z-axis</span>
+              </div>
+              <div class="layer-stack" aria-hidden="true">
+                <span class="layer-plane" data-depth="-12"></span>
+                <span class="layer-plane" data-depth="18"></span>
+                <span class="layer-plane" data-depth="44"></span>
+              </div>
+              <div class="layer-copy" data-depth="28">
+                <h3>Independent planes</h3>
+                <p>Negative values recede. Positive values move toward you.</p>
+              </div>
+            </article>
+          </div>
+        </div>
+
+        <div class="card-gallery">
+          <article
+            class="bank-card"
+            data-depth-tilt
+            data-depth-tilt-glare
+            data-depth-tilt-sheen
+          >
+            <div class="bank-surface" data-depth="-24"></div>
+            <div class="bank-contours" data-depth="-12"></div>
+            <div class="bank-header" data-depth="34">
+              <span class="bank-brand">
+                <span class="bank-brand-mark" aria-hidden="true"></span>
+                NORTHSTAR
+              </span>
+              <span class="bank-tier">World private</span>
+            </div>
+            <div class="bank-chip-row" data-depth="48">
+              <span class="bank-chip" aria-hidden="true"></span>
+              <svg class="contactless" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M8 7.5c2.4 2.5 2.4 6.5 0 9"/>
+                <path d="M11.5 5c3.8 3.9 3.8 10.1 0 14"/>
+                <path d="M15 2.5c5.1 5.3 5.1 13.7 0 19"/>
+              </svg>
+            </div>
+            <div class="bank-number" data-depth="42">5489&nbsp; 2104&nbsp; 8831&nbsp; 6042</div>
+            <div class="bank-footer" data-depth="56">
+              <div class="bank-holder">
+                <span class="bank-field">
+                  <small>Cardholder</small>
+                  <strong>ALEX MORGAN</strong>
+                </span>
+                <span class="bank-field">
+                  <small>Valid thru</small>
+                  <strong>09 / 30</strong>
+                </span>
+              </div>
+              <span class="network-mark" aria-label="Payment network">
+                <span></span><span></span>
+              </span>
+            </div>
+          </article>
+
+          <article class="identity-card" data-depth-tilt data-depth-tilt-sheen>
+            <span class="identity-index" data-depth="34">Atelier membership · 026</span>
+            <div class="identity-ring" data-depth="-12" aria-hidden="true"></div>
+            <div class="identity-portrait" data-depth="38" aria-hidden="true"></div>
+            <div class="identity-copy" data-depth="44">
+              <h3>Mara Ellis</h3>
+              <p>Creative director · member since 2024</p>
+            </div>
+            <span class="identity-code" data-depth="52" aria-hidden="true">
+              <i></i><i></i><i></i><i></i><i></i>
+              <i></i><i></i><i></i><i></i><i></i>
+              <i></i><i></i><i></i><i></i><i></i>
+              <i></i><i></i><i></i><i></i><i></i>
+              <i></i><i></i><i></i><i></i><i></i>
+            </span>
+          </article>
+
+          <article class="reserve-card" data-depth-tilt data-depth-tilt-glare>
+            <div class="reserve-top" data-depth="34">
+              <span>Carbon reserve</span>
+              <span class="reserve-dot" aria-hidden="true"></span>
+            </div>
+            <div class="reserve-gem" data-depth="46" aria-hidden="true"></div>
+            <div class="reserve-bottom" data-depth="52">
+              <div class="reserve-copy">
+                <h3>Verified balance</h3>
+                <p>Regenerative assets · audited live</p>
+              </div>
+              <span class="reserve-value">84.2 t</span>
+            </div>
+          </article>
+        </div>
+
+        <div class="variables" aria-label="Live CSS variables">
+          <div class="variable">
+            <code>--depth-tilt-rotate-x</code>
+            <output data-live="rotateX">0deg</output>
+          </div>
+          <div class="variable">
+            <code>--depth-tilt-rotate-y</code>
+            <output data-live="rotateY">0deg</output>
+          </div>
+          <div class="variable">
+            <code>--depth-tilt-pointer-x</code>
+            <output data-live="pointerX">50%</output>
+          </div>
+          <div class="variable">
+            <code>--depth-tilt-pointer-y</code>
+            <output data-live="pointerY">50%</output>
+          </div>
+        </div>
+      </section>
+
+      <section class="usage" aria-labelledby="usage-title">
+        <h2 class="section-title" id="usage-title">Minimal usage</h2>
+        <div class="code-card">
+<pre><span class="code-tag">&lt;article</span> <span class="code-attr">data-depth-tilt</span><span class="code-tag">&gt;</span>
+  <span class="code-tag">&lt;img</span> <span class="code-attr">data-depth</span>=<span class="code-value">"-20"</span><span class="code-tag">&gt;</span>
+  <span class="code-tag">&lt;h3</span> <span class="code-attr">data-depth</span>=<span class="code-value">"35"</span><span class="code-tag">&gt;</span>Title<span class="code-tag">&lt;/h3&gt;</span>
+  <span class="code-tag">&lt;span</span> <span class="code-attr">data-depth</span>=<span class="code-value">"55"</span><span class="code-tag">&gt;</span>Explore<span class="code-tag">&lt;/span&gt;</span>
+<span class="code-tag">&lt;/article&gt;</span>
+
+import { initDepthTilt } from "depth-tilt";
+initDepthTilt(); <span class="code-value">// no CSS import</span></pre>
+        </div>
+      </section>
+    </main>
+
+    <aside class="configuration" aria-label="Demo configuration">
+      <div class="configuration-header">
+        <h2>Configuration</h2>
+        <button class="reset" type="button" data-reset>Reset</button>
+      </div>
+      <form data-toolbar>
+        <fieldset class="control-group">
+          <legend>Geometry</legend>
+          <div class="control">
+            <label for="maxTilt">Maximum angle</label>
+            <output data-output="maxTilt">14°</output>
+            <input id="maxTilt" name="maxTilt" type="range" min="0" max="30" step="1" value="14" />
+          </div>
+          <div class="control">
+            <label for="perspective">Perspective</label>
+            <output data-output="perspective">900px</output>
+            <input id="perspective" name="perspective" type="range" min="400" max="1800" step="50" value="900" />
+          </div>
+          <div class="control">
+            <label for="scale">Hover scale</label>
+            <output data-output="scale">1.025×</output>
+            <input id="scale" name="scale" type="range" min="1" max="1.1" step="0.005" value="1.025" />
+          </div>
+          <div class="control">
+            <label for="lift">Card lift</label>
+            <output data-output="lift">0px</output>
+            <input id="lift" name="lift" type="range" min="0" max="30" step="1" value="0" />
+          </div>
+          <div class="control">
+            <label for="axis">Rotation axis</label>
+            <select id="axis" name="axis">
+              <option value="both">Both axes</option>
+              <option value="x">X only</option>
+              <option value="y">Y only</option>
+            </select>
+          </div>
+          <div class="check-control">
+            <label for="reverse">Reverse direction</label>
+            <input id="reverse" name="reverse" type="checkbox" />
+          </div>
+          <div class="check-control">
+            <label for="resetOnLeave">Reset on leave</label>
+            <input id="resetOnLeave" name="resetOnLeave" type="checkbox" checked />
+          </div>
+        </fieldset>
+
+        <fieldset class="control-group">
+          <legend>Spring</legend>
+          <div class="check-control">
+            <label for="springEnabled">Spring physics</label>
+            <input id="springEnabled" name="springEnabled" type="checkbox" checked />
+          </div>
+          <div class="control">
+            <label for="stiffness">Stiffness</label>
+            <output data-output="stiffness">180</output>
+            <input id="stiffness" name="stiffness" type="range" min="40" max="420" step="10" value="180" />
+          </div>
+          <div class="control">
+            <label for="damping">Damping</label>
+            <output data-output="damping">22</output>
+            <input id="damping" name="damping" type="range" min="4" max="50" step="1" value="22" />
+          </div>
+        </fieldset>
+
+        <fieldset class="control-group">
+          <legend>Glare · optional</legend>
+          <div class="check-control">
+            <label for="glareEnabled">Highlight overlay</label>
+            <input id="glareEnabled" name="glareEnabled" type="checkbox" checked />
+          </div>
+          <div class="control">
+            <label for="glareOpacity">Maximum opacity</label>
+            <output data-output="glareOpacity">0.28</output>
+            <input id="glareOpacity" name="glareOpacity" type="range" min="0" max="0.7" step="0.02" value="0.28" />
+          </div>
+          <div class="control">
+            <label for="glareSize">Highlight size</label>
+            <output data-output="glareSize">58%</output>
+            <input id="glareSize" name="glareSize" type="range" min="20" max="100" step="2" value="58" />
+          </div>
+        </fieldset>
+
+        <fieldset class="control-group">
+          <legend>Surface sheen · optional</legend>
+          <div class="check-control">
+            <label for="sheenEnabled">Directional reflection</label>
+            <input id="sheenEnabled" name="sheenEnabled" type="checkbox" checked />
+          </div>
+          <div class="control">
+            <label for="sheenOpacity">Maximum opacity</label>
+            <output data-output="sheenOpacity">0.24</output>
+            <input id="sheenOpacity" name="sheenOpacity" type="range" min="0" max="0.65" step="0.02" value="0.24" />
+          </div>
+          <div class="control">
+            <label for="sheenWidth">Reflection width</label>
+            <output data-output="sheenWidth">34%</output>
+            <input id="sheenWidth" name="sheenWidth" type="range" min="10" max="72" step="2" value="34" />
+          </div>
+        </fieldset>
+      </form>
+    </aside>
+
+    <script type="module" src="/main.ts"></script>
+  </body>
+</html>

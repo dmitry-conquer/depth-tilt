@@ -1,11 +1,12 @@
 # depth-tilt
 
-Layered, spring-powered 3D tilt for the web with zero required CSS.
+Lightweight 3D tilt, layered depth, spring motion, and front/back card flipping for
+vanilla JavaScript.
 
-DepthTilt rotates a surface toward the pointer and gives any descendant an independent
-Z-depth through `data-depth`. It includes optional cursor glare and directional surface
-sheen, spring physics, touch detection, reduced-motion handling, and live CSS custom
-properties.
+- No stylesheet import
+- No dependencies
+- Works with HTML data attributes
+- TypeScript types included
 
 ## Install
 
@@ -16,322 +17,214 @@ npm install depth-tilt
 ## Quick start
 
 ```html
-<article data-depth-tilt>
+<article class="card" data-depth-tilt>
   <img src="cover.jpg" alt="" data-depth="-20" />
-  <h3 data-depth="35">Title</h3>
-  <span data-depth="55">Explore</span>
+  <h2 data-depth="35">Depth Tilt</h2>
+  <button data-depth="55">Explore</button>
 </article>
 ```
 
-```ts
+```js
 import DepthTilt from "depth-tilt";
 
-const tilt = new DepthTilt();
+const card = new DepthTilt();
 ```
 
-With no arguments, the constructor uses the first `[data-depth-tilt]` element. Use
-`initDepthTilt()` when the page contains a collection.
+Without a target, `DepthTilt` uses the first `[data-depth-tilt]` element.
 
-No stylesheet import is required. DepthTilt applies only the structural inline styles
-needed for the effect. Your application remains responsible for the card's visual design.
+Your CSS only defines the card's size and appearance:
 
-## One element
-
-Create a single instance when you need direct control:
-
-```ts
-import DepthTilt from "depth-tilt";
-
-const tilt = new DepthTilt(".product-card", {
-  maxTilt: 12,
-  perspective: 1000,
-  scale: 1.03,
-  lift: 8,
-});
+```css
+.card {
+  width: 320px;
+  min-height: 220px;
+  border-radius: 24px;
+  background: #17182c;
+}
 ```
 
-A selector passed to the constructor resolves the first matching element. Use
-`initDepthTilt()` for a collection.
+## Select a card
+
+Pass a selector:
+
+```js
+const card = new DepthTilt(".product-card");
+```
+
+Or pass an element:
+
+```js
+const element = document.querySelector(".product-card");
+const card = new DepthTilt(element);
+```
+
+For multiple cards, create one instance per element:
+
+```js
+const cards = [...document.querySelectorAll("[data-depth-tilt]")].map(
+  element => new DepthTilt(element),
+);
+```
 
 ## Layer depth
 
-DepthTilt reads every descendant matching `[data-depth]`:
+Add `data-depth` to any descendant:
 
 ```html
-<article class="card">
-  <div class="card-background" data-depth="-24"></div>
+<article class="card" data-depth-tilt>
+  <div class="card__background" data-depth="-24"></div>
   <p data-depth="18">Category</p>
   <h2 data-depth="38">Layered interface</h2>
   <a href="/details" data-depth="56">Open project</a>
 </article>
 ```
 
-Positive values move toward the viewer. Negative values recede into the card.
+- Positive values move toward the viewer.
+- Negative values move away from the viewer.
+- Larger differences create stronger depth.
 
-Existing inline transforms are preserved and composed with `translate3d()`:
+Call `refresh()` after adding layers or changing `data-depth` values:
+
+```js
+card.refresh();
+```
+
+## Front/back flip
+
+Create two sides and choose `click` or `hover`:
 
 ```html
-<span data-depth="32" style="transform: rotate(2deg)">Label</span>
-```
+<article class="card" data-depth-tilt data-depth-tilt-flip="click">
+  <div class="card__face card__front" data-depth-tilt-front>
+    <h2 data-depth="30">Front</h2>
+  </div>
 
-When layers are added or their `data-depth` values change after initialization, rediscover
-them explicitly:
-
-```ts
-tilt.refresh();
-```
-
-## Optional glare
-
-Glare is disabled by default:
-
-```ts
-const tilt = new DepthTilt(".card", {
-  glare: true,
-});
-```
-
-Customize the generated overlay:
-
-```ts
-const tilt = new DepthTilt(".card", {
-  glare: {
-    opacity: 0.32,
-    color: "rgba(255, 255, 255, 0.72)",
-    size: 64,
-  },
-});
-```
-
-The generated overlay is marked with `data-depth-tilt-glare-layer` and
-`aria-hidden="true"`.
-It stays on the card plane: positive-depth content remains in front of the highlight,
-while negative-depth artwork remains behind it.
-
-## Directional surface sheen
-
-Sheen is a separate, wide reflection that travels across the whole surface. It works well
-for foil, glass, collectible, and payment-card treatments:
-
-```ts
-const card = new DepthTilt(".bank-card", {
-  glare: {
-    opacity: 0.2,
-  },
-  sheen: {
-    opacity: 0.24,
-    color: "rgba(255, 255, 255, 0.64)",
-    width: 34,
-  },
-});
-```
-
-Glare and sheen are independent. Enable either effect or combine both:
-
-```ts
-new DepthTilt(".strict-card", {
-  glare: false,
-  sheen: false,
-});
-
-new DepthTilt(".foil-card", {
-  glare: true,
-  sheen: true,
-});
-```
-
-The constructor and collection initializer recognize both public attributes:
-
-```html
-<article data-depth-tilt data-depth-tilt-glare data-depth-tilt-sheen>
-  ...
+  <div class="card__face card__back" data-depth-tilt-back>
+    <h2 data-depth="30">Back</h2>
+  </div>
 </article>
 ```
 
-Declarative collection initialization can enable glare per element:
-
-```html
-<article data-depth-tilt data-depth-tilt-glare>...</article>
-<article data-depth-tilt>...</article>
-```
-
-```ts
-initDepthTilt();
-```
-
-## Spring physics
-
-The pointer response and return animation use one damped spring:
-
-```ts
-const tilt = new DepthTilt(".card", {
-  spring: {
-    stiffness: 180,
-    damping: 22,
-    mass: 1,
-    precision: 0.001,
-  },
-});
-```
-
-Disable interpolation for direct pointer tracking:
-
-```ts
-const tilt = new DepthTilt(".card", {
-  spring: false,
-});
-```
-
-## Axis and direction
-
-```ts
-const horizontal = new DepthTilt(".card", {
-  axis: "y",
-});
-
-const reversed = new DepthTilt(".other-card", {
-  reverse: true,
-});
-```
-
-Supported values:
-
-```ts
-type DepthTiltAxis = "both" | "x" | "y";
-```
-
-`axis: "x"` keeps only `rotateX`; `axis: "y"` keeps only `rotateY`.
-
-## Touch and pointer detection
-
-DepthTilt uses Pointer Events and records the active device type:
-
-```html
-<article data-depth-tilt-pointer="mouse"></article>
-```
-
-Touch events are ignored by default while mouse and pen input remain enabled. This works
-correctly on hybrid devices that have both a touchscreen and a mouse.
-
-Allow touch input if the surrounding interaction is designed for it:
-
-```ts
-const tilt = new DepthTilt(".card", {
-  disableOnTouch: false,
-});
-```
-
-## Reduced motion
-
-When `prefers-reduced-motion: reduce` matches, the effect is disabled by default:
-
-```ts
-const tilt = new DepthTilt(".card", {
-  respectReducedMotion: true,
-  reducedMotionBehavior: "disable",
-});
-```
-
-Keep pointer response but remove spring animation:
-
-```ts
-const tilt = new DepthTilt(".card", {
-  reducedMotionBehavior: "instant",
-});
-```
-
-## CSS custom properties
-
-Every render exposes the current values on the card:
-
 ```css
---depth-tilt-rotate-x
---depth-tilt-rotate-y
---depth-tilt-pointer-x
---depth-tilt-pointer-y
---depth-tilt-progress-x
---depth-tilt-progress-y
---depth-tilt-scale
---depth-tilt-lift
---depth-tilt-glare-opacity
---depth-tilt-sheen-opacity
---depth-tilt-sheen-angle
-```
-
-Each layer also receives:
-
-```css
---depth-tilt-depth
-```
-
-Use them for effects that remain owned by your stylesheet:
-
-```css
-.card-label {
-  background-position:
-    var(--depth-tilt-pointer-x)
-    var(--depth-tilt-pointer-y);
+.card {
+  width: 320px;
+  aspect-ratio: 1.6;
+  border-radius: 20px;
 }
 
-.card::after {
-  transform-origin:
-    var(--depth-tilt-pointer-x)
-    var(--depth-tilt-pointer-y);
+.card__face {
+  padding: 24px;
+  border: 1px solid #ddd;
+  border-radius: inherit;
+  background: white;
+  box-shadow: 0 20px 50px #0002;
+}
+
+.card__back {
+  color: white;
+  background: #17182c;
 }
 ```
 
-## Declarative overrides
+Put the background, border, radius, and shadow on the front and back elements. DepthTilt
+handles the flip styles and animation.
 
-`initDepthTilt()` recognizes a small set of element-level overrides:
+### Click
+
+```html
+<article data-depth-tilt data-depth-tilt-flip="click">
+```
+
+Click, Enter, and Space toggle the card.
+
+### Hover
+
+```html
+<article data-depth-tilt data-depth-tilt-flip="hover">
+```
+
+The card returns to the front when the pointer leaves.
+
+### Flip speed
+
+`flipDuration` is measured in milliseconds:
+
+```js
+const card = new DepthTilt(".card", {
+  flipDuration: 800,
+});
+```
+
+The default is `600`.
+
+### Manual control
+
+The default flip trigger is `manual`:
+
+```js
+const card = new DepthTilt(".card");
+
+card.flip();
+card.unflip();
+card.toggleFlip();
+
+console.log(card.flipped);
+```
+
+### Start on the back
 
 ```html
 <article
   data-depth-tilt
-  data-depth-tilt-glare
-  data-depth-tilt-sheen
-  data-depth-tilt-max="10"
-  data-depth-tilt-perspective="1200"
+  data-depth-tilt-flip="click"
+  data-depth-tilt-flipped
 >
-  ...
-</article>
 ```
 
-Common JavaScript options still apply to the whole collection.
+### Ignore part of a clickable card
 
-## Update and reset
+Links, buttons, and form controls do not toggle a click-flip card. For any other element,
+add `data-depth-tilt-no-flip`:
 
-```ts
-tilt.update({
-  maxTilt: 18,
-  scale: 1.05,
-  glare: { opacity: 0.2 },
+```html
+<div data-depth-tilt-no-flip>Do not flip from here</div>
+```
+
+## Spring physics
+
+Spring motion is enabled by default:
+
+```js
+const card = new DepthTilt(".card", {
+  spring: {
+    stiffness: 160,
+    damping: 9,
+  },
 });
-
-tilt.reset();
-tilt.reset(true); // immediate
 ```
 
-Feature objects are deeply merged. Updating only `glare.opacity` or `spring.damping` keeps
-the other current feature values.
+Disable spring motion:
 
-## Lifecycle
-
-Instances start immediately unless `autoStart` is false:
-
-```ts
-const tilt = new DepthTilt(".card", {
-  autoStart: false,
+```js
+const card = new DepthTilt(".card", {
+  spring: false,
 });
-
-tilt.start();
-tilt.stop();
-tilt.start();
-tilt.destroy();
 ```
 
-`stop()` restores the original inline styles and can be followed by `start()`. `destroy()`
-permanently removes listeners, generated glare, CSS variables, classes, and structural
-styles.
+## Data attributes
+
+| Attribute | Purpose |
+| --- | --- |
+| `data-depth-tilt` | Marks a tilt card |
+| `data-depth="30"` | Sets a descendant's Z-depth |
+| `data-depth-tilt-flip="click"` | Flips on click, Enter, or Space |
+| `data-depth-tilt-flip="hover"` | Flips while hovered |
+| `data-depth-tilt-front` | Marks the front side |
+| `data-depth-tilt-back` | Marks the back side |
+| `data-depth-tilt-flipped` | Starts with the back visible |
+| `data-depth-tilt-no-flip` | Prevents click flip from a descendant |
+| `data-depth-tilt-max="10"` | Overrides the maximum angle |
+| `data-depth-tilt-perspective="1200"` | Overrides perspective |
 
 ## Options
 
@@ -343,43 +236,111 @@ interface DepthTiltOptions {
   lift?: number;                   // 0
   axis?: "both" | "x" | "y";       // "both"
   reverse?: boolean;               // false
-  glare?: boolean | {
-    opacity?: number;              // 0.28
-    color?: string;                // rgba(255, 255, 255, 0.72)
-    size?: number;                 // 58
-  };
-  sheen?: boolean | {
-    opacity?: number;              // 0.24
-    color?: string;                // rgba(255, 255, 255, 0.64)
-    width?: number;                // 34
-  };
-  spring?: boolean | {
-    stiffness?: number;            // 180
-    damping?: number;              // 22
+
+  flipTrigger?: "manual" | "hover" | "click"; // "manual"
+  flipDuration?: number;           // 600
+
+  spring?: boolean | {             // enabled
+    stiffness?: number;            // 160
+    damping?: number;              // 9
     mass?: number;                 // 1
     precision?: number;            // 0.001
   };
+
   disableOnTouch?: boolean;        // true
   respectReducedMotion?: boolean;  // true
-  reducedMotionBehavior?: "disable" | "instant";
+  reducedMotionBehavior?: "disable" | "instant"; // "disable"
   resetOnLeave?: boolean;          // true
-  depthSelector?: string;          // [data-depth]
-  className?: string;              // depth-tilt
+  depthSelector?: string;          // "[data-depth]"
+  className?: string;              // "depth-tilt"
   autoStart?: boolean;             // true
 }
 ```
 
-## Layout notes
+## Methods and state
 
-Use the tilt element as a dedicated visual surface. DepthTilt composes with existing
-**inline** transforms, but it cannot safely discover and preserve every transform created
-by external stylesheets or animations.
+```js
+card.start();
+card.stop();
+card.destroy();
 
-Avoid `overflow: hidden` and other CSS grouping properties on the element containing the
-3D layers. Browsers flatten `transform-style: preserve-3d` in those cases. Apply rounded
-backgrounds to the card and its background layer instead of clipping the 3D container.
+card.reset();
+card.reset(true); // reset immediately
+card.refresh();
+card.update({ maxTilt: 18 });
+
+card.flip();
+card.unflip();
+card.toggleFlip();
+```
+
+```js
+card.element;
+card.active;
+card.disabled;
+card.destroyed;
+card.flipped;
+```
+
+`stop()` can be followed by `start()`. `destroy()` permanently removes the instance.
+
+## Axis and direction
+
+```js
+new DepthTilt(".horizontal-card", {
+  axis: "y",
+});
+
+new DepthTilt(".reversed-card", {
+  reverse: true,
+});
+```
+
+- `both` enables both axes.
+- `x` enables only `rotateX`.
+- `y` enables only `rotateY`.
+
+## Touch and reduced motion
+
+Touch tilt is ignored by default:
+
+```js
+new DepthTilt(".card", {
+  disableOnTouch: false,
+});
+```
+
+When `prefers-reduced-motion: reduce` is active, DepthTilt disables motion by default.
+Use instant pointer response instead:
+
+```js
+new DepthTilt(".card", {
+  reducedMotionBehavior: "instant",
+});
+```
+
+## CSS custom properties
+
+DepthTilt updates these properties on the card:
+
+```css
+--depth-tilt-rotate-x
+--depth-tilt-rotate-y
+--depth-tilt-pointer-x
+--depth-tilt-pointer-y
+--depth-tilt-progress-x
+--depth-tilt-progress-y
+--depth-tilt-scale
+--depth-tilt-lift
+```
+
+Each depth layer also receives:
+
+```css
+--depth-tilt-depth
+```
 
 ## Browser support
 
-DepthTilt targets modern browsers with Pointer Events, CSS transforms, CSS custom
-properties, `matchMedia`, and `requestAnimationFrame`.
+DepthTilt is a browser-only library for modern browsers with Pointer Events and CSS 3D
+transforms.

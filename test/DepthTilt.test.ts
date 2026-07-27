@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import DepthTilt, { depthTiltDefaults, initDepthTilt } from "../src";
+import DepthTilt, { depthTiltDefaults } from "../src";
 
 class MockMediaQueryList extends EventTarget implements MediaQueryList {
   readonly media: string;
@@ -69,6 +69,17 @@ const makeCard = (markup = `<div data-depth="-20"></div><h3 data-depth="35">Titl
   return card;
 };
 
+const makeFlipCard = (): HTMLElement =>
+  makeCard(`
+    <section data-depth-tilt-front style="transform: translateX(2px)">
+      <h3 data-depth="24">Front</h3>
+      <button type="button">Action</button>
+    </section>
+    <section data-depth-tilt-back style="transform: translateX(3px)" aria-label="Back">
+      <p data-depth="18">Back</p>
+    </section>
+  `);
+
 beforeEach(() => {
   document.body.innerHTML = "";
   frames.clear();
@@ -110,20 +121,25 @@ describe("DepthTilt", () => {
     expect(card.querySelector<HTMLElement>('[data-depth="35"]')?.style.transform).toContain(
       "translate3d(0, 0, 35px)",
     );
+    expect(
+      card.querySelector<HTMLElement>('[data-depth="35"]')?.style.backfaceVisibility,
+    ).toBe("hidden");
     expect(depthTiltDefaults.maxTilt).toBe(14);
+    expect(depthTiltDefaults.spring).toMatchObject({
+      stiffness: 160,
+      damping: 9,
+    });
+    expect(depthTiltDefaults.flipTrigger).toBe("manual");
+    expect(depthTiltDefaults.flipDuration).toBe(600);
   });
 
   it("starts from the default selector and reads public data attributes", () => {
     const card = makeCard();
     card.dataset.depthTiltMax = "10";
-    card.setAttribute("data-depth-tilt-glare", "");
-    card.setAttribute("data-depth-tilt-sheen", "");
     const tilt = new DepthTilt();
     instances.push(tilt);
 
     expect(tilt.element).toBe(card);
-    expect(card.querySelector("[data-depth-tilt-glare-layer]")).not.toBeNull();
-    expect(card.querySelector("[data-depth-tilt-sheen-layer]")).not.toBeNull();
 
     card.dispatchEvent(
       new PointerEvent("pointermove", {
@@ -207,67 +223,107 @@ describe("DepthTilt", () => {
     expect(card.style.getPropertyValue("--depth-tilt-lift")).toBe("18.000px");
   });
 
-  it("keeps glare opt-in and moves it with inherited pointer variables", () => {
-    const plainCard = makeCard();
-    const plain = new DepthTilt(plainCard, { spring: false });
-    instances.push(plain);
-    expect(plainCard.querySelector("[data-depth-tilt-glare-layer]")).toBeNull();
+  it("flips front and back faces through the public methods without external CSS", () => {
+    const card = makeFlipCard();
+    const front = card.querySelector<HTMLElement>("[data-depth-tilt-front]")!;
+    const back = card.querySelector<HTMLElement>("[data-depth-tilt-back]")!;
+    front.style.overflow = "hidden";
+    const tilt = new DepthTilt(card, { flipDuration: 480 });
+    instances.push(tilt);
 
-    const glareCard = makeCard();
-    const glare = new DepthTilt(glareCard, {
-      spring: false,
-      glare: { opacity: 0.4, color: "white", size: 65 },
-    });
-    instances.push(glare);
-    const overlay = glareCard.querySelector<HTMLElement>("[data-depth-tilt-glare-layer]");
+    expect(tilt.flipped).toBe(false);
+    expect(front.style.position).toBe("relative");
+    expect(back.style.position).toBe("absolute");
+    expect(front.style.backfaceVisibility).toBe("hidden");
+    expect(front.style.overflow).toBe("clip");
+    expect(front.style.transform).toBe("translateX(2px)");
+    expect(back.style.transform).toContain("translateX(3px) rotateY(180deg)");
+    const flipper = card.querySelector<HTMLElement>("[data-depth-tilt-flip-inner]")!;
+    expect(flipper).not.toBeNull();
+    expect(flipper.contains(front)).toBe(true);
+    expect(flipper.contains(back)).toBe(true);
+    expect(flipper.style.transform).toBe("rotateY(0deg)");
+    expect(flipper.style.transition).toBe("none");
+    expect(back.inert).toBe(true);
+    expect(back.getAttribute("aria-hidden")).toBe("true");
 
-    expect(overlay).not.toBeNull();
-    expect(overlay?.style.zIndex).toBe("");
-    expect(overlay?.style.transform).toBe("translate3d(0, 0, 0.1px)");
-    expect(overlay?.style.background).toContain("var(--depth-tilt-pointer-x)");
-    expect(overlay?.style.background).toContain("white");
+    tilt.flip();
+    expect(tilt.flipped).toBe(true);
+    expect(card.hasAttribute("data-depth-tilt-flipped")).toBe(true);
+    expect(front.style.transform).toBe("translateX(2px)");
+    expect(back.style.transform).toContain("rotateY(180deg)");
+    expect(flipper.style.transform).toBe("rotateY(180deg)");
+    expect(front.inert).toBe(true);
+    expect(back.inert).toBe(false);
+    expect(flipper.style.transition).toContain("480ms");
 
-    glareCard.dispatchEvent(
-      new PointerEvent("pointermove", {
-        clientX: 160,
-        clientY: 45,
-        pointerType: "mouse",
-      }),
-    );
-    expect(glareCard.style.getPropertyValue("--depth-tilt-glare-opacity")).toBe("0.4000");
+    tilt.toggleFlip();
+    expect(tilt.flipped).toBe(false);
+
+    tilt.flip();
+    tilt.unflip();
+    expect(tilt.flipped).toBe(false);
   });
 
-  it("supports an independent directional surface sheen", () => {
-    const card = makeCard();
-    const tilt = new DepthTilt(card, {
-      spring: false,
-      glare: true,
-      sheen: {
-        opacity: 0.36,
-        color: "rgba(180, 220, 255, 0.8)",
-        width: 40,
-      },
-    });
-    instances.push(tilt);
-    const sheen = card.querySelector<HTMLElement>("[data-depth-tilt-sheen-layer]");
+  it("supports declarative hover and click flip triggers", () => {
+    const hoverCard = makeFlipCard();
+    hoverCard.setAttribute("data-depth-tilt-flip", "hover");
+    const hoverTilt = new DepthTilt(hoverCard);
+    instances.push(hoverTilt);
 
-    expect(card.querySelector("[data-depth-tilt-glare-layer]")).not.toBeNull();
-    expect(sheen).not.toBeNull();
-    expect(sheen?.style.zIndex).toBe("");
-    expect(sheen?.style.transform).toBe("translate3d(0, 0, 0.2px)");
-    expect(sheen?.style.backgroundImage).toContain("--depth-tilt-sheen-angle");
-    expect(sheen?.style.backgroundPosition).toContain("--depth-tilt-pointer-x");
+    hoverCard.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
+    expect(hoverTilt.flipped).toBe(true);
+    hoverCard.dispatchEvent(new PointerEvent("pointerleave", { pointerType: "mouse" }));
+    expect(hoverTilt.flipped).toBe(false);
 
-    card.dispatchEvent(
-      new PointerEvent("pointermove", {
-        clientX: 180,
-        clientY: 40,
-        pointerType: "mouse",
-      }),
-    );
+    const clickCard = makeFlipCard();
+    clickCard.setAttribute("data-depth-tilt-flip", "click");
+    const clickTilt = new DepthTilt(clickCard);
+    instances.push(clickTilt);
 
-    expect(card.style.getPropertyValue("--depth-tilt-sheen-opacity")).toBe("0.3600");
-    expect(card.style.getPropertyValue("--depth-tilt-sheen-angle")).not.toBe("0deg");
+    expect(clickCard.getAttribute("role")).toBe("button");
+    expect(clickCard.tabIndex).toBe(0);
+    expect(clickCard.getAttribute("aria-pressed")).toBe("false");
+    clickCard.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(clickTilt.flipped).toBe(true);
+    expect(clickCard.getAttribute("aria-pressed")).toBe("true");
+    clickCard.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(clickTilt.flipped).toBe(false);
+
+    clickCard.querySelector("button")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(clickTilt.flipped).toBe(false);
+    clickCard.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(clickTilt.flipped).toBe(true);
+    clickCard.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+    expect(clickTilt.flipped).toBe(false);
+  });
+
+  it("restores flip face styles and accessibility state on destroy", () => {
+    const card = makeFlipCard();
+    card.setAttribute("data-depth-tilt-flipped", "");
+    const front = card.querySelector<HTMLElement>("[data-depth-tilt-front]")!;
+    const back = card.querySelector<HTMLElement>("[data-depth-tilt-back]")!;
+    front.style.overflow = "hidden";
+    const tilt = new DepthTilt(card);
+
+    expect(tilt.flipped).toBe(true);
+    const flipper = card.querySelector<HTMLElement>("[data-depth-tilt-flip-inner]")!;
+    expect(flipper.style.transform).toBe("rotateY(180deg)");
+    expect(flipper.style.transition).toBe("none");
+    tilt.destroy();
+
+    expect(front.style.transform).toBe("translateX(2px)");
+    expect(front.style.position).toBe("");
+    expect(front.style.overflow).toBe("hidden");
+    expect(front.inert).toBe(false);
+    expect(front.getAttribute("aria-hidden")).toBeNull();
+    expect(back.style.transform).toBe("translateX(3px)");
+    expect(back.style.position).toBe("");
+    expect(back.getAttribute("aria-hidden")).toBeNull();
+    expect(card.querySelector("[data-depth-tilt-flip-inner]")).toBeNull();
+    expect(front.parentElement).toBe(card);
+    expect(back.parentElement).toBe(card);
+    expect(card.hasAttribute("data-depth-tilt-flipped")).toBe(true);
   });
 
   it("ignores touch by default while accepting pen and mouse pointers", () => {
@@ -327,23 +383,17 @@ describe("DepthTilt", () => {
     expect(frames.size).toBe(0);
   });
 
-  it("updates options with deep feature merging", () => {
+  it("updates spring options with deep feature merging", () => {
     const card = makeCard();
     const tilt = new DepthTilt(card, {
       spring: { stiffness: 220, damping: 30 },
-      glare: { opacity: 0.5, color: "red" },
     });
     instances.push(tilt);
 
     tilt.update({
       spring: { damping: 26 },
-      glare: { size: 72 },
       maxTilt: 20,
     });
-    const overlay = card.querySelector<HTMLElement>("[data-depth-tilt-glare-layer]");
-
-    expect(overlay?.style.background).toContain("red");
-    expect(overlay?.style.background).toContain("72%");
     card.dispatchEvent(
       new PointerEvent("pointermove", {
         clientX: 210,
@@ -371,16 +421,14 @@ describe("DepthTilt", () => {
   it("initializes collections and reads declarative overrides", () => {
     const first = makeCard();
     first.dataset.depthTiltMax = "9";
-    first.setAttribute("data-depth-tilt-glare", "");
-    first.setAttribute("data-depth-tilt-sheen", "");
     const second = makeCard();
 
-    const created = initDepthTilt("[data-depth-tilt]", { spring: false });
+    const created = [...document.querySelectorAll<HTMLElement>("[data-depth-tilt]")].map(
+      element => new DepthTilt(element, { spring: false }),
+    );
     instances.push(...created);
 
     expect(created).toHaveLength(2);
-    expect(first.querySelector("[data-depth-tilt-glare-layer]")).not.toBeNull();
-    expect(first.querySelector("[data-depth-tilt-sheen-layer]")).not.toBeNull();
     first.dispatchEvent(
       new PointerEvent("pointermove", {
         clientX: 210,
@@ -389,7 +437,6 @@ describe("DepthTilt", () => {
       }),
     );
     expect(first.style.getPropertyValue("--depth-tilt-rotate-y")).toBe("9.000deg");
-    expect(second.querySelector("[data-depth-tilt-glare-layer]")).toBeNull();
   });
 
   it("restores pre-existing inline styles and layer transforms on destroy", () => {
@@ -398,7 +445,7 @@ describe("DepthTilt", () => {
     card.style.transform = "translateX(4px)";
     card.style.position = "absolute";
     const layer = card.querySelector<HTMLElement>("[data-depth]")!;
-    const tilt = new DepthTilt(card, { glare: true, sheen: true });
+    const tilt = new DepthTilt(card);
 
     tilt.destroy();
 
@@ -406,9 +453,8 @@ describe("DepthTilt", () => {
     expect(card.style.position).toBe("absolute");
     expect(card.classList.contains("depth-tilt")).toBe(true);
     expect(card.hasAttribute("data-depth-tilt-mounted")).toBe(false);
-    expect(card.querySelector("[data-depth-tilt-glare-layer]")).toBeNull();
-    expect(card.querySelector("[data-depth-tilt-sheen-layer]")).toBeNull();
     expect(layer.style.transform).toBe("rotate(2deg)");
+    expect(layer.style.backfaceVisibility).toBe("");
     expect(layer.style.getPropertyValue("--depth-tilt-depth")).toBe("");
   });
 
@@ -417,5 +463,9 @@ describe("DepthTilt", () => {
     const card = makeCard();
     expect(() => new DepthTilt(card, { perspective: 0 })).toThrow(/perspective/);
     expect(() => new DepthTilt(card, { axis: "z" as never })).toThrow(/axis/);
+    expect(() => new DepthTilt(card, { flipDuration: -1 })).toThrow(/flipDuration/);
+
+    const incompleteFlipCard = makeCard(`<div data-depth-tilt-front>Front</div>`);
+    expect(() => new DepthTilt(incompleteFlipCard)).toThrow(/requires both/);
   });
 });

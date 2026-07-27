@@ -3,13 +3,13 @@
  *
  * @example
  * const tilt = new DepthTilt("[data-depth-tilt]", {
- *   glare: true,
  *   maxTilt: 14,
  * });
  */
 
 export type DepthTiltTarget = HTMLElement | string;
 export type DepthTiltAxis = "both" | "x" | "y";
+export type DepthTiltFlipTrigger = "manual" | "hover" | "click";
 export type DepthTiltReducedMotionBehavior = "disable" | "instant";
 
 export interface DepthTiltSpringOptions {
@@ -21,24 +21,6 @@ export interface DepthTiltSpringOptions {
   mass?: number;
   /** Stop threshold for position and velocity. */
   precision?: number;
-}
-
-export interface DepthTiltGlareOptions {
-  /** Peak glare opacity from 0 to 1. */
-  opacity?: number;
-  /** CSS color at the center of the highlight. */
-  color?: string;
-  /** Radius of the highlight as a percentage. */
-  size?: number;
-}
-
-export interface DepthTiltSheenOptions {
-  /** Peak opacity of the moving surface reflection from 0 to 1. */
-  opacity?: number;
-  /** CSS color used through the center of the reflection band. */
-  color?: string;
-  /** Width of the reflection band as a percentage. */
-  width?: number;
 }
 
 export interface DepthTiltOptions {
@@ -54,10 +36,10 @@ export interface DepthTiltOptions {
   axis?: DepthTiltAxis;
   /** Invert the pointer-to-rotation direction. */
   reverse?: boolean;
-  /** Optional generated glare overlay. */
-  glare?: boolean | DepthTiltGlareOptions;
-  /** Optional directional reflection that travels across the whole surface. */
-  sheen?: boolean | DepthTiltSheenOptions;
+  /** How front/back faces are flipped. */
+  flipTrigger?: DepthTiltFlipTrigger;
+  /** Flip transition duration in milliseconds. */
+  flipDuration?: number;
   /** Spring return and pointer response. Use false for immediate movement. */
   spring?: boolean | DepthTiltSpringOptions;
   /** Ignore touch pointer events. */
@@ -88,8 +70,8 @@ export interface DepthTiltDefaults {
   readonly lift: number;
   readonly axis: DepthTiltAxis;
   readonly reverse: boolean;
-  readonly glare: false | Readonly<Resolved<DepthTiltGlareOptions>>;
-  readonly sheen: false | Readonly<Resolved<DepthTiltSheenOptions>>;
+  readonly flipTrigger: DepthTiltFlipTrigger;
+  readonly flipDuration: number;
   readonly spring: Readonly<Resolved<DepthTiltSpringOptions>>;
   readonly disableOnTouch: boolean;
   readonly respectReducedMotion: boolean;
@@ -107,11 +89,11 @@ export const depthTiltDefaults: DepthTiltDefaults = Object.freeze({
   lift: 0,
   axis: "both",
   reverse: false,
-  glare: false,
-  sheen: false,
+  flipTrigger: "manual",
+  flipDuration: 600,
   spring: Object.freeze({
-    stiffness: 180,
-    damping: 22,
+    stiffness: 160,
+    damping: 9,
     mass: 1,
     precision: 0.001,
   }),
@@ -124,10 +106,7 @@ export const depthTiltDefaults: DepthTiltDefaults = Object.freeze({
   autoStart: true,
 });
 
-interface NormalizedOptions
-  extends Omit<DepthTiltDefaults, "glare" | "sheen" | "spring"> {
-  glare: ResolvedFeature<DepthTiltGlareOptions>;
-  sheen: ResolvedFeature<DepthTiltSheenOptions>;
+interface NormalizedOptions extends Omit<DepthTiltDefaults, "spring"> {
   spring: ResolvedFeature<DepthTiltSpringOptions>;
 }
 
@@ -150,17 +129,48 @@ interface DepthLayer {
   depth: number;
   transform: string;
   transformStyle: string;
+  backfaceVisibility: string;
   willChange: string;
+}
+
+interface FlipFace {
+  element: HTMLElement;
+  transform: string;
+  position: string;
+  inset: string;
+  width: string;
+  height: string;
+  backfaceVisibility: string;
+  transformStyle: string;
+  transition: string;
+  willChange: string;
+  overflow: string;
+  pointerEvents: string;
+  ariaHidden: string | null;
+  inert: boolean;
+}
+
+interface FlipStructure {
+  element: HTMLDivElement;
+  frontPlaceholder: Comment;
+  backPlaceholder: Comment;
+}
+
+interface SavedFlipHostAttributes {
+  role: string | null;
+  tabIndex: string | null;
+  ariaPressed: string | null;
 }
 
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 const MOUNTED_ATTRIBUTE = "data-depth-tilt-mounted";
 const POINTER_ATTRIBUTE = "data-depth-tilt-pointer";
-const GLARE_ATTRIBUTE = "data-depth-tilt-glare-layer";
-const SHEEN_ATTRIBUTE = "data-depth-tilt-sheen-layer";
-const DECLARATIVE_GLARE_ATTRIBUTE = "data-depth-tilt-glare";
-const DECLARATIVE_SHEEN_ATTRIBUTE = "data-depth-tilt-sheen";
-const EPSILON = 0.000001;
+const FLIP_ATTRIBUTE = "data-depth-tilt-flip";
+const FLIPPED_ATTRIBUTE = "data-depth-tilt-flipped";
+const FRONT_ATTRIBUTE = "data-depth-tilt-front";
+const BACK_ATTRIBUTE = "data-depth-tilt-back";
+const INTERACTIVE_SELECTOR =
+  "a, button, input, select, textarea, [contenteditable], [data-depth-tilt-no-flip]";
 
 const clamp = (value: number, minimum: number, maximum: number): number =>
   Math.min(maximum, Math.max(minimum, value));
@@ -184,31 +194,36 @@ export default class DepthTilt {
   private readonly y: MotionValue = { current: 0, target: 0, velocity: 0 };
   private readonly hover: MotionValue = { current: 0, target: 0, velocity: 0 };
   private layers: DepthLayer[] = [];
-  private glareElement: HTMLDivElement | null = null;
-  private sheenElement: HTMLDivElement | null = null;
+  private frontFace: FlipFace | null = null;
+  private backFace: FlipFace | null = null;
+  private flipStructure: FlipStructure | null = null;
   private reducedMotionQuery: MediaQueryList | null = null;
   private frame = 0;
   private lastFrameTime = 0;
   private runningState = false;
   private destroyedState = false;
   private pointerInside = false;
+  private flippedState = false;
+  private readonly hadFlippedAttribute: boolean;
+  private readonly savedFlipHostAttributes: SavedFlipHostAttributes;
   private addedClassNames: string[] = [];
 
   constructor(
     target: DepthTiltTarget = "[data-depth-tilt]",
     options: DepthTiltOptions = {},
   ) {
-    const currentDocument = typeof document === "undefined" ? null : document;
-    const currentWindow = currentDocument?.defaultView;
-
-    if (!currentDocument || !currentWindow) {
-      throw new Error("DepthTilt requires a browser DOM.");
-    }
-
-    this.document = currentDocument;
-    this.window = currentWindow;
+    this.document = document;
+    this.window = window;
     this.target = this.resolveTarget(target);
+    this.flippedState = this.target.hasAttribute(FLIPPED_ATTRIBUTE);
+    this.hadFlippedAttribute = this.flippedState;
+    this.savedFlipHostAttributes = {
+      role: this.target.getAttribute("role"),
+      tabIndex: this.target.getAttribute("tabindex"),
+      ariaPressed: this.target.getAttribute("aria-pressed"),
+    };
     this.options = this.normalize(this.readDeclarativeOptions(options));
+    this.validateFlipMarkup();
     this.savedStyles = {
       transform: this.target.style.transform,
       transformStyle: this.target.style.transformStyle,
@@ -240,6 +255,11 @@ export default class DepthTilt {
     return this.destroyedState;
   }
 
+  /** Whether the back face is currently visible. */
+  get flipped(): boolean {
+    return this.flippedState;
+  }
+
   /** Mounts the effect. Safe to call repeatedly. */
   start(): void {
     if (this.destroyedState) {
@@ -254,6 +274,8 @@ export default class DepthTilt {
     this.target.addEventListener("pointermove", this.handlePointerMove);
     this.target.addEventListener("pointerleave", this.handlePointerLeave);
     this.target.addEventListener("pointercancel", this.handlePointerLeave);
+    this.target.addEventListener("click", this.handleClick);
+    this.target.addEventListener("keydown", this.handleKeyDown);
     this.mount();
   }
 
@@ -267,6 +289,8 @@ export default class DepthTilt {
     this.target.removeEventListener("pointermove", this.handlePointerMove);
     this.target.removeEventListener("pointerleave", this.handlePointerLeave);
     this.target.removeEventListener("pointercancel", this.handlePointerLeave);
+    this.target.removeEventListener("click", this.handleClick);
+    this.target.removeEventListener("keydown", this.handleKeyDown);
     this.reducedMotionQuery?.removeEventListener("change", this.handleMotionPreference);
     this.reducedMotionQuery = null;
     this.unmount();
@@ -278,9 +302,11 @@ export default class DepthTilt {
       throw new Error("Cannot update a destroyed DepthTilt instance.");
     }
 
+    const nextOptions = this.normalize({ ...this.options, ...update }, this.options);
+    this.validateFlipMarkup(nextOptions);
     const wasRunning = this.runningState;
     if (wasRunning) this.stop();
-    this.options = this.normalize({ ...this.options, ...update }, this.options);
+    this.options = nextOptions;
     if (wasRunning) this.start();
   }
 
@@ -288,6 +314,8 @@ export default class DepthTilt {
   refresh(): void {
     if (!this.runningState) return;
     this.restoreLayers();
+    this.unmountFlip();
+    this.mountFlip();
     this.layers = this.collectLayers();
     this.applyLayerStyles();
   }
@@ -309,7 +337,32 @@ export default class DepthTilt {
     this.requestFrame();
   }
 
-  /** Permanently removes listeners, generated glare, and structural changes. */
+  /** Shows the back face. */
+  flip(): void {
+    this.assertCanFlip();
+    if (this.flippedState) return;
+    this.flippedState = true;
+    this.applyFlipState(true);
+  }
+
+  /** Shows the front face. */
+  unflip(): void {
+    this.assertCanFlip();
+    if (!this.flippedState) return;
+    this.flippedState = false;
+    this.applyFlipState(true);
+  }
+
+  /** Toggles between the front and back faces. */
+  toggleFlip(): void {
+    if (this.flippedState) {
+      this.unflip();
+    } else {
+      this.flip();
+    }
+  }
+
+  /** Permanently removes listeners and structural changes. */
   destroy(): void {
     if (this.destroyedState) return;
     this.stop();
@@ -334,6 +387,9 @@ export default class DepthTilt {
   }
 
   private readonly handlePointerEnter = (event: PointerEvent): void => {
+    if (this.options.flipTrigger === "hover" && event.pointerType !== "touch") {
+      this.flip();
+    }
     if (!this.acceptsPointer(event)) return;
     this.pointerInside = true;
     this.hover.target = 1;
@@ -351,6 +407,7 @@ export default class DepthTilt {
 
   private readonly handlePointerLeave = (event: PointerEvent): void => {
     if (this.options.disableOnTouch && event.pointerType === "touch") return;
+    if (this.options.flipTrigger === "hover") this.unflip();
     this.pointerInside = false;
     this.target.removeAttribute(POINTER_ATTRIBUTE);
     this.hover.target = 0;
@@ -369,6 +426,7 @@ export default class DepthTilt {
   };
 
   private readonly handleMotionPreference = (): void => {
+    this.applyFlipState(false);
     if (this.motionDisabled) {
       this.reset(true);
       return;
@@ -376,6 +434,30 @@ export default class DepthTilt {
 
     if (this.pointerInside) this.hover.target = 1;
     this.requestFrame();
+  };
+
+  private readonly handleClick = (event: MouseEvent): void => {
+    if (this.options.flipTrigger !== "click" || !this.frontFace || !this.backFace) return;
+    const origin = event.target;
+    if (origin instanceof Element && origin.closest(INTERACTIVE_SELECTOR)) return;
+    this.toggleFlip();
+  };
+
+  private readonly handleKeyDown = (event: KeyboardEvent): void => {
+    if (
+      this.options.flipTrigger !== "click" ||
+      !this.frontFace ||
+      !this.backFace ||
+      (event.key !== "Enter" && event.key !== " ")
+    ) {
+      return;
+    }
+    const origin = event.target;
+    if (origin !== this.target && origin instanceof Element && origin.closest(INTERACTIVE_SELECTOR)) {
+      return;
+    }
+    event.preventDefault();
+    this.toggleFlip();
   };
 
   private readonly animate = (time: number): void => {
@@ -462,11 +544,6 @@ export default class DepthTilt {
     const lift = this.options.lift * hover;
     const pointerX = clamp((this.x.current + 1) * 50, 0, 100);
     const pointerY = clamp((this.y.current + 1) * 50, 0, 100);
-    const glareOpacity = this.options.glare === false ? 0 : this.options.glare.opacity * hover;
-    const sheenOpacity = this.options.sheen === false ? 0 : this.options.sheen.opacity * hover;
-    const sheenAngle =
-      Math.atan2(this.y.current || EPSILON, this.x.current || EPSILON) * (180 / Math.PI) + 90;
-
     this.target.style.setProperty("--depth-tilt-rotate-x", `${rotateX.toFixed(3)}deg`);
     this.target.style.setProperty("--depth-tilt-rotate-y", `${rotateY.toFixed(3)}deg`);
     this.target.style.setProperty("--depth-tilt-pointer-x", `${pointerX.toFixed(3)}%`);
@@ -475,9 +552,6 @@ export default class DepthTilt {
     this.target.style.setProperty("--depth-tilt-lift", `${lift.toFixed(3)}px`);
     this.target.style.setProperty("--depth-tilt-progress-x", this.x.current.toFixed(5));
     this.target.style.setProperty("--depth-tilt-progress-y", this.y.current.toFixed(5));
-    this.target.style.setProperty("--depth-tilt-glare-opacity", glareOpacity.toFixed(4));
-    this.target.style.setProperty("--depth-tilt-sheen-opacity", sheenOpacity.toFixed(4));
-    this.target.style.setProperty("--depth-tilt-sheen-angle", `${sheenAngle.toFixed(3)}deg`);
 
     const effectTransform = [
       `perspective(${this.options.perspective}px)`,
@@ -501,10 +575,9 @@ export default class DepthTilt {
     }
 
     this.syncClassName();
+    this.mountFlip();
     this.layers = this.collectLayers();
     this.applyLayerStyles();
-    this.syncGlare();
-    this.syncSheen();
     this.snapToTargets();
     this.render();
 
@@ -514,8 +587,7 @@ export default class DepthTilt {
   private unmount(): void {
     this.resetMotionValues();
     this.restoreLayers();
-    this.removeGlare();
-    this.removeSheen();
+    this.unmountFlip();
     this.target.removeAttribute(MOUNTED_ATTRIBUTE);
     this.target.removeAttribute(POINTER_ATTRIBUTE);
     this.removeAddedClassName();
@@ -524,6 +596,11 @@ export default class DepthTilt {
     this.target.style.transformOrigin = this.savedStyles.transformOrigin;
     this.target.style.willChange = this.savedStyles.willChange;
     this.target.style.position = this.savedStyles.position;
+    if (this.hadFlippedAttribute) {
+      this.target.setAttribute(FLIPPED_ATTRIBUTE, "");
+    } else {
+      this.target.removeAttribute(FLIPPED_ATTRIBUTE);
+    }
 
     for (const property of [
       "--depth-tilt-rotate-x",
@@ -534,9 +611,6 @@ export default class DepthTilt {
       "--depth-tilt-lift",
       "--depth-tilt-progress-x",
       "--depth-tilt-progress-y",
-      "--depth-tilt-glare-opacity",
-      "--depth-tilt-sheen-opacity",
-      "--depth-tilt-sheen-angle",
     ]) {
       this.target.style.removeProperty(property);
     }
@@ -550,18 +624,14 @@ export default class DepthTilt {
       throw new TypeError(`Invalid depthSelector: ${this.options.depthSelector}`);
     }
 
-    return [...elements]
-      .filter(
-        element =>
-          !element.hasAttribute(GLARE_ATTRIBUTE) && !element.hasAttribute(SHEEN_ATTRIBUTE),
-      )
-      .map(element => ({
-        element,
-        depth: finite(Number(element.dataset.depth), 0),
-        transform: element.style.transform,
-        transformStyle: element.style.transformStyle,
-        willChange: element.style.willChange,
-      }));
+    return [...elements].map(element => ({
+      element,
+      depth: finite(Number(element.dataset.depth), 0),
+      transform: element.style.transform,
+      transformStyle: element.style.transformStyle,
+      backfaceVisibility: element.style.backfaceVisibility,
+      willChange: element.style.willChange,
+    }));
   }
 
   private applyLayerStyles(): void {
@@ -571,6 +641,7 @@ export default class DepthTilt {
         `translate3d(0, 0, ${layer.depth}px)`,
       );
       layer.element.style.transformStyle = "preserve-3d";
+      layer.element.style.backfaceVisibility = "hidden";
       layer.element.style.willChange = "transform";
       layer.element.style.setProperty("--depth-tilt-depth", `${layer.depth}px`);
     }
@@ -580,71 +651,201 @@ export default class DepthTilt {
     for (const layer of this.layers) {
       layer.element.style.transform = layer.transform;
       layer.element.style.transformStyle = layer.transformStyle;
+      layer.element.style.backfaceVisibility = layer.backfaceVisibility;
       layer.element.style.willChange = layer.willChange;
       layer.element.style.removeProperty("--depth-tilt-depth");
     }
     this.layers = [];
   }
 
-  private syncGlare(): void {
-    this.removeGlare();
-    if (this.options.glare === false) return;
+  private mountFlip(): void {
+    const front = this.target.querySelector<HTMLElement>(`[${FRONT_ATTRIBUTE}]`);
+    const back = this.target.querySelector<HTMLElement>(`[${BACK_ATTRIBUTE}]`);
+    if (!front && !back) {
+      if (this.options.flipTrigger !== "manual") {
+        throw new Error(
+          `DepthTilt flip requires both [${FRONT_ATTRIBUTE}] and [${BACK_ATTRIBUTE}].`,
+        );
+      }
+      return;
+    }
+    if (!front || !back) {
+      throw new Error(
+        `DepthTilt flip requires both [${FRONT_ATTRIBUTE}] and [${BACK_ATTRIBUTE}].`,
+      );
+    }
 
-    const glare = this.document.createElement("div");
-    glare.setAttribute(GLARE_ATTRIBUTE, "");
-    glare.setAttribute("aria-hidden", "true");
-    Object.assign(glare.style, {
-      position: "absolute",
-      inset: "0",
+    this.frontFace = this.captureFlipFace(front);
+    this.backFace = this.captureFlipFace(back);
+    this.flipStructure = this.createFlipStructure(front, back);
+    if (this.options.flipTrigger === "click") {
+      if (!this.target.hasAttribute("role")) this.target.setAttribute("role", "button");
+      if (!this.target.hasAttribute("tabindex")) this.target.tabIndex = 0;
+    }
+    this.applyFlipBaseStyles(this.frontFace, false);
+    this.applyFlipBaseStyles(this.backFace, true);
+    this.applyFlipState(false);
+  }
+
+  private unmountFlip(): void {
+    for (const face of [this.frontFace, this.backFace]) {
+      if (!face) continue;
+      const { element } = face;
+      element.style.transform = face.transform;
+      element.style.position = face.position;
+      element.style.inset = face.inset;
+      element.style.width = face.width;
+      element.style.height = face.height;
+      element.style.backfaceVisibility = face.backfaceVisibility;
+      element.style.transformStyle = face.transformStyle;
+      element.style.transition = face.transition;
+      element.style.willChange = face.willChange;
+      element.style.overflow = face.overflow;
+      element.style.pointerEvents = face.pointerEvents;
+      element.inert = face.inert;
+      if (face.ariaHidden === null) {
+        element.removeAttribute("aria-hidden");
+      } else {
+        element.setAttribute("aria-hidden", face.ariaHidden);
+      }
+    }
+    if (this.flipStructure && this.frontFace && this.backFace) {
+      const { element, frontPlaceholder, backPlaceholder } = this.flipStructure;
+      frontPlaceholder.parentNode?.insertBefore(this.frontFace.element, frontPlaceholder);
+      backPlaceholder.parentNode?.insertBefore(this.backFace.element, backPlaceholder);
+      frontPlaceholder.remove();
+      backPlaceholder.remove();
+      element.remove();
+    }
+    this.frontFace = null;
+    this.backFace = null;
+    this.flipStructure = null;
+    this.restoreFlipHostAttributes();
+  }
+
+  private createFlipStructure(front: HTMLElement, back: HTMLElement): FlipStructure {
+    const frontPlaceholder = this.document.createComment("depth-tilt-front");
+    const backPlaceholder = this.document.createComment("depth-tilt-back");
+    front.parentNode?.insertBefore(frontPlaceholder, front);
+    back.parentNode?.insertBefore(backPlaceholder, back);
+
+    const element = this.document.createElement("div");
+    element.setAttribute("data-depth-tilt-flip-inner", "");
+    Object.assign(element.style, {
+      position: "relative",
+      width: "100%",
+      height: "100%",
       borderRadius: "inherit",
-      pointerEvents: "none",
-      transform: "translate3d(0, 0, 0.1px)",
       transformStyle: "preserve-3d",
-      opacity: "var(--depth-tilt-glare-opacity)",
-      background: `radial-gradient(circle at var(--depth-tilt-pointer-x) var(--depth-tilt-pointer-y), ${this.options.glare.color} 0%, transparent ${this.options.glare.size}%)`,
+      transformOrigin: "center center",
+      transition: "none",
+      willChange: "transform",
     });
-    this.target.appendChild(glare);
-    this.glareElement = glare;
+    frontPlaceholder.parentNode?.insertBefore(element, frontPlaceholder);
+    element.append(front, back);
+
+    return { element, frontPlaceholder, backPlaceholder };
   }
 
-  private removeGlare(): void {
-    this.glareElement?.remove();
-    this.glareElement = null;
+  private captureFlipFace(element: HTMLElement): FlipFace {
+    return {
+      element,
+      transform: element.style.transform,
+      position: element.style.position,
+      inset: element.style.inset,
+      width: element.style.width,
+      height: element.style.height,
+      backfaceVisibility: element.style.backfaceVisibility,
+      transformStyle: element.style.transformStyle,
+      transition: element.style.transition,
+      willChange: element.style.willChange,
+      overflow: element.style.overflow,
+      pointerEvents: element.style.pointerEvents,
+      ariaHidden: element.getAttribute("aria-hidden"),
+      inert: element.inert,
+    };
   }
 
-  private syncSheen(): void {
-    this.removeSheen();
-    if (this.options.sheen === false) return;
-
-    const halfWidth = this.options.sheen.width / 2;
-    const start = clamp(50 - halfWidth, 0, 49);
-    const innerStart = clamp(50 - halfWidth * 0.28, start, 49.5);
-    const innerEnd = clamp(50 + halfWidth * 0.28, 50.5, 100 - start);
-    const end = clamp(50 + halfWidth, 51, 100);
-    const sheen = this.document.createElement("div");
-    sheen.setAttribute(SHEEN_ATTRIBUTE, "");
-    sheen.setAttribute("aria-hidden", "true");
-    Object.assign(sheen.style, {
-      position: "absolute",
-      inset: "0",
-      borderRadius: "inherit",
-      pointerEvents: "none",
-      transform: "translate3d(0, 0, 0.2px)",
+  private applyFlipBaseStyles(face: FlipFace, back: boolean): void {
+    Object.assign(face.element.style, {
+      position: back ? "absolute" : "relative",
+      inset: back ? "0" : face.inset,
+      width: "100%",
+      height: "100%",
+      backfaceVisibility: "hidden",
       transformStyle: "preserve-3d",
-      opacity: "var(--depth-tilt-sheen-opacity)",
-      backgroundImage: `linear-gradient(var(--depth-tilt-sheen-angle), transparent ${start}%, ${this.options.sheen.color} ${innerStart}%, ${this.options.sheen.color} ${innerEnd}%, transparent ${end}%)`,
-      backgroundPosition:
-        "var(--depth-tilt-pointer-x) var(--depth-tilt-pointer-y)",
-      backgroundRepeat: "no-repeat",
-      backgroundSize: "220% 220%",
+      transition: "none",
+      willChange: "transform",
     });
-    this.target.appendChild(sheen);
-    this.sheenElement = sheen;
+    face.element.style.transform = joinTransforms(
+      face.transform,
+      back ? "rotateY(180deg)" : "",
+    );
+    const overflow = this.window.getComputedStyle(face.element).overflow;
+    if (overflow && overflow !== "visible" && overflow !== "clip") {
+      face.element.style.overflow = "clip";
+    }
   }
 
-  private removeSheen(): void {
-    this.sheenElement?.remove();
-    this.sheenElement = null;
+  private applyFlipState(animate: boolean): void {
+    if (!this.frontFace || !this.backFace || !this.flipStructure) return;
+    const duration =
+      this.options.respectReducedMotion && this.reducedMotionQuery?.matches
+        ? 0
+        : this.options.flipDuration;
+    this.flipStructure.element.style.transition =
+      animate && duration > 0
+        ? `transform ${duration}ms cubic-bezier(0.2, 0.75, 0.25, 1)`
+        : "none";
+    this.flipStructure.element.style.transform = `rotateY(${this.flippedState ? 180 : 0}deg)`;
+    this.setFaceVisible(this.frontFace, !this.flippedState);
+    this.setFaceVisible(this.backFace, this.flippedState);
+    if (this.flippedState) {
+      this.target.setAttribute(FLIPPED_ATTRIBUTE, "");
+    } else {
+      this.target.removeAttribute(FLIPPED_ATTRIBUTE);
+    }
+    if (this.options.flipTrigger === "click") {
+      this.target.setAttribute("aria-pressed", String(this.flippedState));
+    }
+  }
+
+  private setFaceVisible(face: FlipFace, visible: boolean): void {
+    face.element.style.pointerEvents = visible ? face.pointerEvents : "none";
+    face.element.inert = visible ? face.inert : true;
+    if (visible && face.ariaHidden === null) {
+      face.element.removeAttribute("aria-hidden");
+    } else {
+      face.element.setAttribute("aria-hidden", visible ? (face.ariaHidden ?? "false") : "true");
+    }
+  }
+
+  private assertCanFlip(): void {
+    if (this.destroyedState) {
+      throw new Error("Cannot flip a destroyed DepthTilt instance.");
+    }
+    if (this.frontFace && this.backFace) return;
+    const front = this.target.querySelector(`[${FRONT_ATTRIBUTE}]`);
+    const back = this.target.querySelector(`[${BACK_ATTRIBUTE}]`);
+    if (!front || !back) {
+      throw new Error(
+        `DepthTilt flip requires both [${FRONT_ATTRIBUTE}] and [${BACK_ATTRIBUTE}].`,
+      );
+    }
+  }
+
+  private restoreFlipHostAttributes(): void {
+    for (const [attribute, value] of [
+      ["role", this.savedFlipHostAttributes.role],
+      ["tabindex", this.savedFlipHostAttributes.tabIndex],
+      ["aria-pressed", this.savedFlipHostAttributes.ariaPressed],
+    ] as const) {
+      if (value === null) {
+        this.target.removeAttribute(attribute);
+      } else {
+        this.target.setAttribute(attribute, value);
+      }
+    }
   }
 
   private syncClassName(): void {
@@ -703,12 +904,15 @@ export default class DepthTilt {
   private readDeclarativeOptions(options: DepthTiltOptions): DepthTiltOptions {
     const maxTilt = this.target.dataset.depthTiltMax;
     const perspective = this.target.dataset.depthTiltPerspective;
+    const flipTrigger = this.target.getAttribute(FLIP_ATTRIBUTE) as
+      | DepthTiltFlipTrigger
+      | ""
+      | null;
 
     return {
       ...(maxTilt === undefined ? {} : { maxTilt: Number(maxTilt) }),
       ...(perspective === undefined ? {} : { perspective: Number(perspective) }),
-      ...(this.target.hasAttribute(DECLARATIVE_GLARE_ATTRIBUTE) ? { glare: true } : {}),
-      ...(this.target.hasAttribute(DECLARATIVE_SHEEN_ATTRIBUTE) ? { sheen: true } : {}),
+      ...(flipTrigger === null ? {} : { flipTrigger: flipTrigger || "click" }),
       ...options,
     };
   }
@@ -718,21 +922,10 @@ export default class DepthTilt {
     previous?: NormalizedOptions,
   ): NormalizedOptions {
     const springSource = options.spring ?? previous?.spring ?? depthTiltDefaults.spring;
-    const glareSource = options.glare ?? previous?.glare ?? depthTiltDefaults.glare;
-    const sheenSource = options.sheen ?? previous?.sheen ?? depthTiltDefaults.sheen;
     const previousSpring =
       previous?.spring === false || previous?.spring === undefined
         ? depthTiltDefaults.spring
         : previous.spring;
-    const previousGlare =
-      previous?.glare === false || previous?.glare === undefined
-        ? { opacity: 0.28, color: "rgba(255, 255, 255, 0.72)", size: 58 }
-        : previous.glare;
-    const previousSheen =
-      previous?.sheen === false || previous?.sheen === undefined
-        ? { opacity: 0.24, color: "rgba(255, 255, 255, 0.64)", width: 34 }
-        : previous.sheen;
-
     const spring =
       springSource === false
         ? false
@@ -763,42 +956,6 @@ export default class DepthTilt {
             ),
           };
 
-    const glare =
-      glareSource === false
-        ? false
-        : {
-            opacity: finite(
-              glareSource === true ? 0.28 : glareSource.opacity ?? previousGlare.opacity,
-              0.28,
-            ),
-            color:
-              glareSource === true
-                ? "rgba(255, 255, 255, 0.72)"
-                : glareSource.color ?? previousGlare.color,
-            size: finite(
-              glareSource === true ? 58 : glareSource.size ?? previousGlare.size,
-              58,
-            ),
-          };
-
-    const sheen =
-      sheenSource === false
-        ? false
-        : {
-            opacity: finite(
-              sheenSource === true ? 0.24 : sheenSource.opacity ?? previousSheen.opacity,
-              0.24,
-            ),
-            color:
-              sheenSource === true
-                ? "rgba(255, 255, 255, 0.64)"
-                : sheenSource.color ?? previousSheen.color,
-            width: finite(
-              sheenSource === true ? 34 : sheenSource.width ?? previousSheen.width,
-              34,
-            ),
-          };
-
     const normalized: NormalizedOptions = {
       maxTilt: finite(options.maxTilt ?? previous?.maxTilt ?? depthTiltDefaults.maxTilt, depthTiltDefaults.maxTilt),
       perspective: finite(
@@ -809,8 +966,12 @@ export default class DepthTilt {
       lift: finite(options.lift ?? previous?.lift ?? depthTiltDefaults.lift, depthTiltDefaults.lift),
       axis: options.axis ?? previous?.axis ?? depthTiltDefaults.axis,
       reverse: options.reverse ?? previous?.reverse ?? depthTiltDefaults.reverse,
-      glare,
-      sheen,
+      flipTrigger:
+        options.flipTrigger ?? previous?.flipTrigger ?? depthTiltDefaults.flipTrigger,
+      flipDuration: finite(
+        options.flipDuration ?? previous?.flipDuration ?? depthTiltDefaults.flipDuration,
+        depthTiltDefaults.flipDuration,
+      ),
       spring,
       disableOnTouch:
         options.disableOnTouch ?? previous?.disableOnTouch ?? depthTiltDefaults.disableOnTouch,
@@ -841,6 +1002,12 @@ export default class DepthTilt {
     if (!["both", "x", "y"].includes(options.axis)) {
       throw new TypeError('axis must be "both", "x", or "y".');
     }
+    if (!["manual", "hover", "click"].includes(options.flipTrigger)) {
+      throw new TypeError('flipTrigger must be "manual", "hover", or "click".');
+    }
+    if (options.flipDuration < 0) {
+      throw new RangeError("flipDuration must be at least 0.");
+    }
     if (!options.depthSelector.trim()) throw new TypeError("depthSelector cannot be empty.");
     if (options.spring !== false) {
       if (options.spring.stiffness <= 0) throw new RangeError("spring.stiffness must be greater than 0.");
@@ -848,41 +1015,14 @@ export default class DepthTilt {
       if (options.spring.mass <= 0) throw new RangeError("spring.mass must be greater than 0.");
       if (options.spring.precision <= 0) throw new RangeError("spring.precision must be greater than 0.");
     }
-    if (options.glare !== false) {
-      options.glare.opacity = clamp(options.glare.opacity, 0, 1);
-      if (options.glare.size <= 0) throw new RangeError("glare.size must be greater than 0.");
-    }
-    if (options.sheen !== false) {
-      options.sheen.opacity = clamp(options.sheen.opacity, 0, 1);
-      if (options.sheen.width <= 0 || options.sheen.width >= 100) {
-        throw new RangeError("sheen.width must be greater than 0 and less than 100.");
-      }
-    }
+  }
+
+  private validateFlipMarkup(options = this.options): void {
+    const front = this.target.querySelector(`[${FRONT_ATTRIBUTE}]`);
+    const back = this.target.querySelector(`[${BACK_ATTRIBUTE}]`);
+    if ((!front && !back && options.flipTrigger === "manual") || (front && back)) return;
+    throw new Error(
+      `DepthTilt flip requires both [${FRONT_ATTRIBUTE}] and [${BACK_ATTRIBUTE}].`,
+    );
   }
 }
-
-/**
- * Creates one instance per matching element.
- *
- * Data attributes can override the common options:
- * data-depth-tilt-glare, data-depth-tilt-sheen, data-depth-tilt-max,
- * and data-depth-tilt-perspective.
- */
-export const initDepthTilt = (
-  targets: string | HTMLElement | Iterable<HTMLElement> = "[data-depth-tilt]",
-  options: DepthTiltOptions = {},
-): DepthTilt[] => {
-  const currentDocument = typeof document === "undefined" ? null : document;
-  if (!currentDocument) throw new Error("DepthTilt requires a browser DOM.");
-
-  let elements: HTMLElement[];
-  if (typeof targets === "string") {
-    elements = [...currentDocument.querySelectorAll<HTMLElement>(targets)];
-  } else if (targets instanceof HTMLElement) {
-    elements = [targets];
-  } else {
-    elements = [...targets];
-  }
-
-  return elements.map(element => new DepthTilt(element, options));
-};

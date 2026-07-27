@@ -2,14 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
-## Unreleased
+## 0.2.0 - 2026-07-27
 
-- Keep the optional glare on the card plane so positive-depth content remains visibly
-  in front of the highlight.
-- Add an independent directional surface sheen for foil and reflective card treatments.
+- Remove the generated cursor-highlight effect and its public API, layer, CSS variable,
+  demo controls, documentation, and tests.
+- Remove the collection helper; use `DepthTilt` as the single public initializer.
+- Make the package explicitly browser-only by removing server-rendering guards.
+- Update the enabled spring defaults and demo controls to stiffness 160 and damping 9.
+- Add zero-CSS front/back flipping with a generated full-surface flipper, manual methods,
+  and declarative hover or accessible click triggers. Initial mounting never animates.
 - Let `new DepthTilt()` use the first declarative target and read public configuration
   attributes directly.
-- Remove blend-mode compositing from generated light layers to preserve the 3D scene.
 - Replace the experimental demo cards with a professional payment card and premium UI
   examples.
 
@@ -17,7 +20,6 @@ All notable changes to this project will be documented in this file.
 
 - Add pointer-driven perspective tilt with configurable maximum angle.
 - Add independent `data-depth` layers.
-- Add optional moving glare.
 - Add spring physics, scale, lift, axis constraints, and reversed motion.
 - Add touch filtering and reduced-motion fallbacks.
 - Expose live transform and pointer values as CSS custom properties.

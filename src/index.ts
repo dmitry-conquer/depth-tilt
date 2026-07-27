@@ -2,15 +2,13 @@ export {
   depthTiltDefaults,
   default,
   default as DepthTilt,
-  initDepthTilt,
 } from "./DepthTilt.js";
 export type {
   DepthTiltAxis,
   DepthTiltDefaults,
-  DepthTiltGlareOptions,
+  DepthTiltFlipTrigger,
   DepthTiltOptions,
   DepthTiltReducedMotionBehavior,
-  DepthTiltSheenOptions,
   DepthTiltSpringOptions,
   DepthTiltTarget,
   DepthTiltUpdateOptions,

@@ -1,18 +1,44 @@
 import DepthTilt, {
   depthTiltDefaults,
   type DepthTiltAxis,
+  type DepthTiltOptions,
   type DepthTiltUpdateOptions,
 } from "../src";
 
 const toolbar = document.querySelector<HTMLFormElement>("[data-toolbar]");
 const resetButton = document.querySelector<HTMLButtonElement>("[data-reset]");
-const cards = [...document.querySelectorAll<HTMLElement>("[data-depth-tilt]")];
+const capabilityCards = [
+  ...document.querySelectorAll<HTMLElement>("[data-depth-tilt][data-capability]"),
+];
+const playgroundCards = [
+  ...document.querySelectorAll<HTMLElement>("[data-depth-tilt]:not([data-capability])"),
+];
 
-if (!toolbar || !resetButton || !cards.length) {
+if (!toolbar || !resetButton || !playgroundCards.length || !capabilityCards.length) {
   throw new Error("DepthTilt demo elements are missing.");
 }
 
-const instances = cards.map(card => new DepthTilt(card));
+const getCapabilityOptions = (card: HTMLElement): DepthTiltOptions => {
+  switch (card.dataset.capability) {
+    case "layers":
+      return { scale: 1.015, lift: 3 };
+    case "spring":
+      return { scale: 1.02, spring: { stiffness: 95, damping: 6 } };
+    case "axis":
+      return { axis: "y", scale: 1.015 };
+    case "click":
+    case "hover":
+      return { scale: 1.01, flipDuration: 560 };
+    default:
+      return { scale: 1.02 };
+  }
+};
+
+const capabilityInstances = capabilityCards.map(
+  card => new DepthTilt(card, getCapabilityOptions(card)),
+);
+const playgroundInstances = playgroundCards.map(card => new DepthTilt(card));
+const instances = [...capabilityInstances, ...playgroundInstances];
 
 const field = <T extends HTMLInputElement | HTMLSelectElement>(name: string): T => {
   const element = toolbar.elements.namedItem(name);
@@ -49,7 +75,7 @@ const render = (): void => {
   field<HTMLInputElement>("stiffness").disabled = !springEnabled;
   field<HTMLInputElement>("damping").disabled = !springEnabled;
 
-  instances.forEach(instance => {
+  playgroundInstances.forEach(instance => {
     instance.update(options);
   });
 

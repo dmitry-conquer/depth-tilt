@@ -182,12 +182,13 @@ const joinTransforms = (...values: string[]): string =>
   values.map(value => value.trim()).filter(Boolean).join(" ");
 
 /**
- * Controls one tilt surface and all descendants carrying a data-depth value.
+ * Controls every matched tilt surface and all descendants carrying a data-depth value.
  */
 export default class DepthTilt {
   private readonly document: Document;
   private readonly window: Window;
   private readonly target: HTMLElement;
+  private readonly children: DepthTilt[];
   private options: NormalizedOptions;
   private readonly savedStyles: SavedStyles;
   private readonly x: MotionValue = { current: 0, target: 0, velocity: 0 };
@@ -214,7 +215,8 @@ export default class DepthTilt {
   ) {
     this.document = document;
     this.window = window;
-    this.target = this.resolveTarget(target);
+    const targets = this.resolveTargets(target);
+    this.target = targets[0];
     this.flippedState = this.target.hasAttribute(FLIPPED_ATTRIBUTE);
     this.hadFlippedAttribute = this.flippedState;
     this.savedFlipHostAttributes = {
@@ -231,18 +233,26 @@ export default class DepthTilt {
       willChange: this.target.style.willChange,
       position: this.target.style.position,
     };
+    this.children = targets
+      .slice(1)
+      .map(element => new DepthTilt(element, { ...options, autoStart: false }));
 
     if (this.options.autoStart) this.start();
   }
 
-  /** Element controlled by this instance. */
+  /** First element controlled by this instance. */
   get element(): HTMLElement {
     return this.target;
   }
 
+  /** All elements controlled by this instance. */
+  get elements(): readonly HTMLElement[] {
+    return [this.target, ...this.children.flatMap(child => child.elements)];
+  }
+
   /** Whether pointer listeners and structural styles are mounted. */
   get active(): boolean {
-    return this.runningState;
+    return this.runningState && this.children.every(child => child.active);
   }
 
   /** Whether reduced motion currently disables the effect. */
@@ -265,8 +275,12 @@ export default class DepthTilt {
     if (this.destroyedState) {
       throw new Error("Cannot start a destroyed DepthTilt instance.");
     }
-    if (this.runningState) return;
+    this.startSelf();
+    for (const child of this.children) child.start();
+  }
 
+  private startSelf(): void {
+    if (this.runningState) return;
     this.runningState = true;
     this.reducedMotionQuery = this.window.matchMedia?.(REDUCED_MOTION_QUERY) ?? null;
     this.reducedMotionQuery?.addEventListener("change", this.handleMotionPreference);
@@ -281,6 +295,11 @@ export default class DepthTilt {
 
   /** Stops listening and returns the card to its initial inline styles. */
   stop(): void {
+    this.stopSelf();
+    for (const child of this.children) child.stop();
+  }
+
+  private stopSelf(): void {
     if (!this.runningState) return;
 
     this.runningState = false;
@@ -305,23 +324,27 @@ export default class DepthTilt {
     const nextOptions = this.normalize({ ...this.options, ...update }, this.options);
     this.validateFlipMarkup(nextOptions);
     const wasRunning = this.runningState;
-    if (wasRunning) this.stop();
+    if (wasRunning) this.stopSelf();
     this.options = nextOptions;
-    if (wasRunning) this.start();
+    if (wasRunning) this.startSelf();
+    for (const child of this.children) child.update(update);
   }
 
   /** Rediscovers data-depth descendants after DOM changes. */
   refresh(): void {
-    if (!this.runningState) return;
-    this.restoreLayers();
-    this.unmountFlip();
-    this.mountFlip();
-    this.layers = this.collectLayers();
-    this.applyLayerStyles();
+    if (this.runningState) {
+      this.restoreLayers();
+      this.unmountFlip();
+      this.mountFlip();
+      this.layers = this.collectLayers();
+      this.applyLayerStyles();
+    }
+    for (const child of this.children) child.refresh();
   }
 
   /** Returns to the resting position using the configured spring. */
   reset(immediate = false): void {
+    for (const child of this.children) child.reset(immediate);
     this.pointerInside = false;
     this.x.target = 0;
     this.y.target = 0;
@@ -340,17 +363,21 @@ export default class DepthTilt {
   /** Shows the back face. */
   flip(): void {
     this.assertCanFlip();
-    if (this.flippedState) return;
-    this.flippedState = true;
-    this.applyFlipState(true);
+    if (!this.flippedState) {
+      this.flippedState = true;
+      this.applyFlipState(true);
+    }
+    for (const child of this.children) child.flip();
   }
 
   /** Shows the front face. */
   unflip(): void {
     this.assertCanFlip();
-    if (!this.flippedState) return;
-    this.flippedState = false;
-    this.applyFlipState(true);
+    if (this.flippedState) {
+      this.flippedState = false;
+      this.applyFlipState(true);
+    }
+    for (const child of this.children) child.unflip();
   }
 
   /** Toggles between the front and back faces. */
@@ -367,6 +394,7 @@ export default class DepthTilt {
     if (this.destroyedState) return;
     this.stop();
     this.destroyedState = true;
+    for (const child of this.children) child.destroy();
   }
 
   private get motionDisabled(): boolean {
@@ -882,23 +910,23 @@ export default class DepthTilt {
     this.pointerInside = false;
   }
 
-  private resolveTarget(target: DepthTiltTarget): HTMLElement {
-    if (target instanceof HTMLElement) return target;
+  private resolveTargets(target: DepthTiltTarget): HTMLElement[] {
+    if (target instanceof HTMLElement) return [target];
     if (typeof target !== "string" || !target.trim()) {
       throw new TypeError("DepthTilt target must be an HTMLElement or a non-empty selector.");
     }
 
-    let element: Element | null;
+    let elements: Element[];
     try {
-      element = this.document.querySelector(target);
+      elements = [...this.document.querySelectorAll(target)];
     } catch {
       throw new TypeError(`Invalid DepthTilt selector: ${target}`);
     }
 
-    if (!(element instanceof HTMLElement)) {
+    if (!elements.length || elements.some(element => !(element instanceof HTMLElement))) {
       throw new Error(`DepthTilt target was not found: ${target}`);
     }
-    return element;
+    return elements as HTMLElement[];
   }
 
   private readDeclarativeOptions(options: DepthTiltOptions): DepthTiltOptions {

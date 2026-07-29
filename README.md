@@ -30,7 +30,7 @@ import DepthTilt from "depth-tilt";
 const card = new DepthTilt();
 ```
 
-Without a target, `DepthTilt` uses the first `[data-depth-tilt]` element.
+Without a target, `DepthTilt` initializes every `[data-depth-tilt]` element.
 
 Your CSS only defines the card's size and appearance:
 
@@ -43,9 +43,9 @@ Your CSS only defines the card's size and appearance:
 }
 ```
 
-## Select a card
+## Select cards
 
-Pass a selector:
+Pass a selector to initialize every matching card:
 
 ```js
 const card = new DepthTilt(".product-card");
@@ -58,12 +58,11 @@ const element = document.querySelector(".product-card");
 const card = new DepthTilt(element);
 ```
 
-For multiple cards, create one instance per element:
+You can inspect the matched elements through `elements`:
 
 ```js
-const cards = [...document.querySelectorAll("[data-depth-tilt]")].map(
-  element => new DepthTilt(element),
-);
+const cards = new DepthTilt("[data-depth-tilt]");
+console.log(cards.elements);
 ```
 
 ## Layer depth

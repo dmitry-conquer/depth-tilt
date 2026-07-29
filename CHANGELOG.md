@@ -11,7 +11,7 @@ All notable changes to this project will be documented in this file.
 - Update the enabled spring defaults and demo controls to stiffness 160 and damping 9.
 - Add zero-CSS front/back flipping with a generated full-surface flipper, manual methods,
   and declarative hover or accessible click triggers. Initial mounting never animates.
-- Let `new DepthTilt()` use the first declarative target and read public configuration
+- Let `new DepthTilt()` initialize every declarative target and read public configuration
   attributes directly.
 - Replace the experimental demo cards with a professional payment card and premium UI
   examples.

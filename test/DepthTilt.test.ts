@@ -133,15 +133,27 @@ describe("DepthTilt", () => {
     expect(depthTiltDefaults.flipDuration).toBe(600);
   });
 
-  it("starts from the default selector and reads public data attributes", () => {
-    const card = makeCard();
-    card.dataset.depthTiltMax = "10";
+  it("starts every default-selector match and reads per-element data attributes", () => {
+    const first = makeCard();
+    const second = makeCard();
+    first.dataset.depthTiltMax = "10";
+    second.dataset.depthTiltMax = "6";
     const tilt = new DepthTilt();
     instances.push(tilt);
 
-    expect(tilt.element).toBe(card);
+    expect(tilt.element).toBe(first);
+    expect(tilt.elements).toEqual([first, second]);
+    expect(first.hasAttribute("data-depth-tilt-mounted")).toBe(true);
+    expect(second.hasAttribute("data-depth-tilt-mounted")).toBe(true);
 
-    card.dispatchEvent(
+    first.dispatchEvent(
+      new PointerEvent("pointermove", {
+        clientX: 210,
+        clientY: 70,
+        pointerType: "mouse",
+      }),
+    );
+    second.dispatchEvent(
       new PointerEvent("pointermove", {
         clientX: 210,
         clientY: 70,
@@ -149,7 +161,12 @@ describe("DepthTilt", () => {
       }),
     );
     flushFrames();
-    expect(card.style.getPropertyValue("--depth-tilt-rotate-y")).toBe("10.000deg");
+    expect(first.style.getPropertyValue("--depth-tilt-rotate-y")).toBe("10.000deg");
+    expect(second.style.getPropertyValue("--depth-tilt-rotate-y")).toBe("6.000deg");
+
+    tilt.destroy();
+    expect(first.hasAttribute("data-depth-tilt-mounted")).toBe(false);
+    expect(second.hasAttribute("data-depth-tilt-mounted")).toBe(false);
   });
 
   it("maps pointer position to limited rotations and public CSS variables", () => {

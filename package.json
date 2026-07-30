@@ -1,6 +1,6 @@
 {
   "name": "depth-tilt",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Layered, spring-powered 3D tilt for the web with zero required CSS.",
   "keywords": [
     "tilt",

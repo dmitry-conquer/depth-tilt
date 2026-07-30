@@ -11,7 +11,25 @@ vanilla JavaScript.
 ## Install
 
 ```bash
+pnpm add depth-tilt
+```
+
+```bash
 npm install depth-tilt
+```
+
+```bash
+yarn add depth-tilt
+```
+
+### CDN
+
+```html
+<script type="module">
+  import DepthTilt from "https://cdn.jsdelivr.net/npm/depth-tilt/dist/index.js";
+
+  const tilt = new DepthTilt();
+</script>
 ```
 
 ## Quick start

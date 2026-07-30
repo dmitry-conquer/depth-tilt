@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.2.2 - 2026-07-30
+
+- Added pnpm, npm, and Yarn installation commands to the README.
+- Added a browser-ready CDN example.
+
 ## 0.2.1 - 2026-07-29
 
 - Let `new DepthTilt()` and selector targets initialize every matching tilt element.
